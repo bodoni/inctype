@@ -1,0 +1,13 @@
+[package]
+name = "inctype"
+version = "0.0.1"
+edition = "2024"
+license = "Apache-2.0 OR MIT"
+authors = ["Ivan Ukhov <ivan.ukhov@gmail.com>"]
+description = "The package provides incremental font transfer."
+documentation = "https://docs.rs/inctype"
+homepage = "https://github.com/bodoni/inctype"
+repository = "https://github.com/bodoni/inctype"
+readme = "README.md"
+categories = ["parsing"]
+keywords = ["font", "typeface", "typography"]
