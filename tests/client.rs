@@ -5,6 +5,7 @@
 mod support;
 
 mod client {
+    mod encoder;
     mod glyph_keyed_patch;
     mod patch_map;
     mod sparse_bit_set;

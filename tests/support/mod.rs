@@ -12,6 +12,30 @@ use truetype::Tag;
 
 macro_rules! ok(($result:expr) => ($result.unwrap()));
 
+#[derive(Clone, Copy)]
+pub enum Fixture {
+    Gingham,
+    KalniaGlaze,
+    SourceSerifPro,
+}
+
+impl Fixture {
+    pub fn path(&self) -> std::path::PathBuf {
+        let file_name = match *self {
+            Fixture::Gingham => "Gingham.ttf",
+            Fixture::KalniaGlaze => "KalniaGlaze[wdth,wght].ttf",
+            Fixture::SourceSerifPro => "SourceSerifPro-Regular.otf",
+        };
+        std::path::PathBuf::from("tests")
+            .join("fixtures")
+            .join(file_name)
+    }
+
+    pub fn data(&self) -> Vec<u8> {
+        ok!(std::fs::read(self.path()))
+    }
+}
+
 /// Read a patch map using the client by placing it in a font.
 pub fn read(table: &PatchMap) -> OtherPatchMap {
     let mut tape = Cursor::new(vec![]);

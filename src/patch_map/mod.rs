@@ -7,6 +7,7 @@ mod element;
 use truetype::u24;
 
 use crate::Result;
+use crate::subset_definition::SubsetDefinition;
 
 pub use element::*;
 
@@ -105,6 +106,59 @@ impl PatchMap {
             }
         }
         Ok(values)
+    }
+
+    /// Return the indices of the entries intersecting a subset definition.
+    ///
+    /// The entries marked as ignored are excluded, but they do take part in the evaluation of
+    /// the entries that refer to them as children.
+    pub fn intersect(&self, definition: &SubsetDefinition) -> Result<Vec<usize>> {
+        let mut values = Vec::with_capacity(self.entries.len());
+        for (index, entry) in self.entries.iter().enumerate() {
+            // A set of the definition intersects a set of the entry if either is empty or if
+            // they have a member in common.
+            let mut intersects = match entry.code_points {
+                Some(ref code_points) if !definition.code_points.is_empty() => {
+                    let code_points = code_points.values(entry.bias)?;
+                    code_points.is_empty()
+                        || code_points
+                            .iter()
+                            .any(|value| definition.code_points.contains(value))
+                }
+                _ => true,
+            };
+            intersects = intersects
+                && (definition.feature_tags.is_empty()
+                    || entry.feature_tags.is_empty()
+                    || entry
+                        .feature_tags
+                        .iter()
+                        .any(|tag| definition.feature_tags.contains(tag)));
+            intersects = intersects
+                && (definition.design_space_segments.is_empty()
+                    || entry.design_space_segments.is_empty()
+                    || definition.intersects_design_space(&entry.design_space_segments));
+            if intersects && !entry.child_indices.is_empty() {
+                let mut children = entry.child_indices.iter().map(|child| -> Result<bool> {
+                    match values.get(u32::from(*child) as usize) {
+                        Some((_, value)) => Ok(*value),
+                        _ => raise!("found a malformed child entry in the patch map"),
+                    }
+                });
+                intersects = if entry.is_conjunctive() {
+                    children.all(|value| value.unwrap_or(false))
+                } else {
+                    children.any(|value| value.unwrap_or(false))
+                };
+            }
+            values.push((index, intersects));
+        }
+        Ok(values
+            .into_iter()
+            .zip(self.entries.iter())
+            .filter(|((_, intersects), entry)| *intersects && !entry.flags.is_ignored())
+            .map(|((index, _), _)| index)
+            .collect())
     }
 
     /// Return the URLs of each entry.
@@ -268,7 +322,9 @@ mod tests {
 
     use truetype::{Tag, u24};
 
-    use super::{EntryID, PatchFormat, PatchMap};
+    use super::{Entry, EntryFlags, EntryID, PatchFormat, PatchMap};
+    use crate::sparse_bit_set::SparseBitSet;
+    use crate::subset_definition::SubsetDefinition;
     use crate::tape::Read;
     use crate::value::Write;
 
@@ -381,6 +437,60 @@ mod tests {
         );
 
         assert_eq!(ok!(table.to_bytes()), data);
+    }
+
+    #[test]
+    fn intersect() {
+        // The entries are those of the table in the specification, with the ones that are referred
+        // to as children placed first.
+        let map = PatchMap {
+            entries: vec![
+                Entry {
+                    flags: EntryFlags(0b0001_0000),
+                    code_points: Some(ok!(SparseBitSet::new([1, 2, 3], 4))),
+                    ..Default::default()
+                },
+                Entry {
+                    flags: EntryFlags(0b0001_0000),
+                    code_points: Some(ok!(SparseBitSet::new([4, 5, 6], 4))),
+                    ..Default::default()
+                },
+                Entry {
+                    flags: EntryFlags(0b0001_0010),
+                    child_mode_and_count: 0,
+                    child_indices: vec![u24(1)],
+                    code_points: Some(ok!(SparseBitSet::new([1, 2, 3], 4))),
+                    ..Default::default()
+                },
+                Entry {
+                    flags: EntryFlags(0b0000_0010),
+                    child_mode_and_count: 0b1000_0000,
+                    child_indices: vec![u24(0), u24(1)],
+                    ..Default::default()
+                },
+                Entry {
+                    flags: EntryFlags(0b0101_0000),
+                    code_points: Some(ok!(SparseBitSet::new([1, 2, 3], 4))),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let mut definition = SubsetDefinition::new([2]);
+        assert_eq!(ok!(map.intersect(&definition)), [0]);
+        definition.feature_tags.insert(Tag(*b"smcp"));
+        assert_eq!(ok!(map.intersect(&definition)), [0]);
+        let definition = SubsetDefinition {
+            feature_tags: [Tag(*b"smcp")].into_iter().collect(),
+            ..Default::default()
+        };
+        assert_eq!(ok!(map.intersect(&definition)), [0, 1, 2, 3]);
+        let definition = SubsetDefinition::new([5]);
+        assert_eq!(ok!(map.intersect(&definition)), [1]);
+        let definition = SubsetDefinition::new([2, 6]);
+        assert_eq!(ok!(map.intersect(&definition)), [0, 1, 2, 3]);
+        let definition = SubsetDefinition::new([7]);
+        assert!(ok!(map.intersect(&definition)).is_empty());
     }
 
     #[test]
