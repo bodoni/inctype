@@ -100,6 +100,10 @@ impl SparseBitSet {
     /// Return the height.
     #[inline]
     pub fn height(&self) -> u32 {
+        // The specification does not say what to do when the reserved bit is set. It is ignored
+        // here, as it is in the reference implementation, w3c/ift-encoder.
+        //
+        // TODO: Revisit once the specification assigns a meaning to the bit.
         ((self.header >> 2) & 0b1_1111) as u32
     }
 
@@ -128,6 +132,12 @@ impl SparseBitSet {
             }
             position += branch_factor as usize;
             if node == 0 {
+                // The specification prescribes going to the step that empties the set at this
+                // point, which is taken to be a mistake, as it contradicts the examples given
+                // there. The values larger than the largest code point are ignored as
+                // prescribed, whereas the reference implementation, w3c/ift-encoder, keeps them.
+                //
+                // TODO: Report the mistake, and check that it is corrected as assumed here.
                 let first = start + bias;
                 let last = (first + factor.pow(height - depth + 1) - 1).min(MAXIMUM_VALUE);
                 values.extend((first..=last).map(|value| value as u32));
