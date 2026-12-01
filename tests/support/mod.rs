@@ -12,24 +12,6 @@ use truetype::Tag;
 
 macro_rules! ok(($result:expr) => ($result.unwrap()));
 
-/// A generator of pseudorandom numbers.
-pub struct Random(u32);
-
-impl Random {
-    /// Return the next number below a limit.
-    pub fn next(&mut self, limit: u32) -> u32 {
-        self.0 = self.0.wrapping_mul(1664525).wrapping_add(1013904223);
-        (self.0 >> 8) % limit
-    }
-}
-
-impl Default for Random {
-    #[inline]
-    fn default() -> Self {
-        Self(1)
-    }
-}
-
 /// Read a patch map using the client by placing it in a font.
 pub fn read(table: &PatchMap) -> OtherPatchMap {
     let mut tape = Cursor::new(vec![]);

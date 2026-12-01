@@ -5,9 +5,10 @@ use incremental_font_transfer::patchmap::{PatchFormat as OtherPatchFormat, Subse
 use inctype::patch_map::{DesignSpaceSegment, Entry, EntryFlags, PatchFormat, PatchMap};
 use inctype::sparse_bit_set::SparseBitSet;
 use inctype::value::Write;
+use random::Source;
 use truetype::{Tag, q32, u24};
 
-use crate::support::{Random, read, select};
+use crate::support::{read, select};
 
 #[test]
 fn integers() {
@@ -109,8 +110,8 @@ fn integers() {
 
 #[test]
 fn random() {
-    let mut random = Random::default();
-    let mut next = |limit: u32| random.next(limit);
+    let mut source = random::default(42);
+    let mut next = |limit: u32| source.read::<u32>() % limit;
     for round in 0..60 {
         let strings = round % 2 == 1;
         let mut last: i64 = 0;

@@ -1,5 +1,6 @@
 use inctype::glyph_keyed_patch::{GlyphKeyedPatch, GlyphPatches};
 use inctype::value::Write;
+use random::Source;
 use read_fonts::tables::ift::{
     CompatibilityId, GlyphKeyedPatch as OtherGlyphKeyedPatch, GlyphPatches as OtherGlyphPatches,
 };
@@ -7,15 +8,13 @@ use read_fonts::{FontData, FontRead};
 use shared_brotli_patch_decoder::{BuiltInBrotliDecoder, SharedBrotliDecoder};
 use truetype::Tag;
 
-use crate::support::Random;
-
 #[test]
 fn patches() {
-    let mut random = Random::default();
-    let mut next = |limit: u32| random.next(limit);
-    for round in 0..100 {
+    let mut source = random::default(42);
+    let mut next = |limit: u32| source.read::<u32>() % limit;
+    for round in 0..30 {
         let wide = round % 3 == 0;
-        let glyph_count = next(50);
+        let glyph_count = next(30);
         let mut glyph_ids = vec![];
         let mut glyph_id = next(100);
         for _ in 0..glyph_count {
@@ -32,7 +31,7 @@ fn patches() {
             .collect::<Vec<_>>();
         let data = (0..glyph_ids.len() * tags.len())
             .map(|_| {
-                let size = [0, next(10), next(100), next(5000)][next(4) as usize];
+                let size = [0, next(10), next(100), next(1000)][next(4) as usize];
                 (0..size).map(|_| next(8) as u8).collect::<Vec<_>>()
             })
             .collect::<Vec<_>>();

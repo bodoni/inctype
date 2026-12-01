@@ -20,5 +20,6 @@ typeface = "0.6.1"
 
 [dev-dependencies]
 incremental-font-transfer = { version = "0.11", default-features = false, features = ["rust-brotli"] }
+random = "0.14"
 read-fonts = "0.47"
 shared-brotli-patch-decoder = { version = "0.1", default-features = false, features = ["rust-brotli"] }

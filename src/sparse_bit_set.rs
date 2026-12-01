@@ -202,6 +202,8 @@ mod tests {
     use std::collections::BTreeSet;
     use std::io::Cursor;
 
+    use random::Source;
+
     use super::SparseBitSet;
     use crate::tape::Read;
     use crate::value::Write;
@@ -234,15 +236,13 @@ mod tests {
         assert!(SparseBitSet::new([0x7FFF_FFFF], 2).is_ok());
         assert!(SparseBitSet::new([0x8000_0000], 2).is_err());
 
-        let mut state: u32 = 1;
-        let mut next = || {
-            state = state.wrapping_mul(1664525).wrapping_add(1013904223);
-            state >> 8
-        };
+        let mut source = random::default(42);
         for branch_factor in [2, 4, 8, 32] {
             for size in [1, 2, 10, 100, 1000] {
                 for limit in [1, 50, 5000, 0x110000] {
-                    let mut values = (0..size).map(|_| next() % limit).collect::<BTreeSet<_>>();
+                    let mut values = (0..size)
+                        .map(|_| source.read::<u32>() % limit)
+                        .collect::<BTreeSet<_>>();
                     // Add a run to have subtrees that are filled completely.
                     values.extend(
                         (0..size)

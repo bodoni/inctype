@@ -2,14 +2,13 @@ use std::collections::BTreeSet;
 
 use inctype::sparse_bit_set::SparseBitSet;
 use inctype::value::Write;
+use random::Source;
 use read_fonts::collections::IntSet;
-
-use crate::support::Random;
 
 #[test]
 fn values() {
-    let mut random = Random::default();
-    let mut next = |limit: u32| random.next(limit);
+    let mut source = random::default(42);
+    let mut next = |limit: u32| source.read::<u32>() % limit;
     for branch_factor in [2, 4, 8, 32] {
         for size in [0, 1, 2, 10, 100, 1000] {
             for limit in [1, 50, 5000, 0x110000, 0x200000] {
