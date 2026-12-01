@@ -11,3 +11,7 @@ repository = "https://github.com/bodoni/inctype"
 readme = "README.md"
 categories = ["parsing"]
 keywords = ["font", "typeface", "typography"]
+
+[dependencies]
+data-encoding = "2"
+typeface = "0.6.1"
