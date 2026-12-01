@@ -74,13 +74,16 @@ impl PatchMap {
             // The specification prescribes rounding the half of the delta down. The reference
             // implementations, w3c/ift-encoder and googlefonts/fontations, round toward zero
             // instead, which gives an identifier larger by one when the delta is negative and is
-            // followed by another delta.
+            // followed by another delta. The latter is followed here, deviating from the
+            // specification, since what is produced is required to be readable by
+            // googlefonts/fontations.
             //
             // TODO: Report the discrepancy, and follow whichever way it is resolved. Until then,
-            // do not produce negative deltas followed by other deltas when encoding.
+            // do not produce negative deltas followed by other deltas when encoding, so that the
+            // outcome is the same either way.
             let mut last: i64 = 0;
             let mut next = |delta: i64| -> Result<EntryID> {
-                match u32::try_from(last + 1 + delta.div_euclid(2)) {
+                match u32::try_from(last + 1 + delta / 2) {
                     Ok(value) => {
                         last = value as i64;
                         Ok(EntryID::Integer(value))
@@ -304,7 +307,7 @@ mod tests {
             0b0100_1110, // formatFlags
             0x82, // childEntryMatchModeAndCount
             0x00, 0x00, 0x00, 0x00, 0x00, 0x01, // childEntryIndices
-            0xFF, 0xFF, 0xFB, 0x00, 0x00, 0x14, // entryIdDelta
+            0xFF, 0xFF, 0xF9, 0x00, 0x00, 0x14, // entryIdDelta
             0x01, // patchFormat
 
             0b0011_0000, // formatFlags
@@ -348,7 +351,7 @@ mod tests {
         assert!(entry.flags.is_ignored());
         assert!(entry.is_conjunctive());
         assert_eq!(entry.child_indices, [u24(0), u24(1)]);
-        assert_eq!(entry.id_deltas, [u24(0xFFFFFB), u24(0x14)]);
+        assert_eq!(entry.id_deltas, [u24(0xFFFFF9), u24(0x14)]);
         assert_eq!(entry.patch_format, Some(PatchFormat::TableKeyedFull));
         assert!(entry.code_points.is_none());
 
