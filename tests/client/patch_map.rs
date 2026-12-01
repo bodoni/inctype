@@ -21,14 +21,14 @@ fn integers() {
         entries: vec![
             Entry {
                 flags: EntryFlags(0b0001_0000),
-                code_points: Some(ok!(SparseBitSet::new(0..=17, 4))),
+                code_points: Some(ok!(SparseBitSet::from_values(0..=17, 4))),
                 ..Default::default()
             },
             Entry {
                 flags: EntryFlags(0b0010_0100),
                 id_deltas: vec![u24(4)],
                 bias: 65,
-                code_points: Some(ok!(SparseBitSet::new(0..=17, 4))),
+                code_points: Some(ok!(SparseBitSet::from_values(0..=17, 4))),
                 ..Default::default()
             },
             Entry {
@@ -42,12 +42,12 @@ fn integers() {
             Entry {
                 flags: EntryFlags(0b0011_0000),
                 bias: 0x10000,
-                code_points: Some(ok!(SparseBitSet::new([2, 33, 323], 8))),
+                code_points: Some(ok!(SparseBitSet::from_values([2, 33, 323], 8))),
                 ..Default::default()
             },
             Entry {
                 flags: EntryFlags(0b0101_0000),
-                code_points: Some(ok!(SparseBitSet::new([1000], 2))),
+                code_points: Some(ok!(SparseBitSet::from_values([1000], 2))),
                 ..Default::default()
             },
             Entry {
@@ -58,7 +58,7 @@ fn integers() {
                     start: q32(100 << 16),
                     end: q32(900 << 16),
                 }],
-                code_points: Some(ok!(SparseBitSet::new([2000], 32))),
+                code_points: Some(ok!(SparseBitSet::from_values([2000], 32))),
                 ..Default::default()
             },
         ],
@@ -156,7 +156,7 @@ fn random() {
                 ][next(3) as usize];
                 flags |= bits;
                 entry.bias = (*ok!(values.first())).min(limit);
-                entry.code_points = Some(ok!(SparseBitSet::new(
+                entry.code_points = Some(ok!(SparseBitSet::from_values(
                     values.iter().map(|value| value - entry.bias),
                     [2, 4, 8, 32][next(4) as usize],
                 )));
@@ -230,13 +230,13 @@ fn strings() {
             Entry {
                 flags: EntryFlags(0b0001_0100),
                 id_string_sizes: vec![u24(3)],
-                code_points: Some(ok!(SparseBitSet::new([1], 4))),
+                code_points: Some(ok!(SparseBitSet::from_values([1], 4))),
                 ..Default::default()
             },
             Entry {
                 flags: EntryFlags(0b0001_0100),
                 id_string_sizes: vec![u24(0x800001), u24(2)],
-                code_points: Some(ok!(SparseBitSet::new([2], 4))),
+                code_points: Some(ok!(SparseBitSet::from_values([2], 4))),
                 ..Default::default()
             },
         ],

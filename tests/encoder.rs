@@ -36,7 +36,7 @@ fn round_trip() {
         assert!(
             initial.glyf.iter().filter(|data| data.is_empty()).count()
                 > original.glyf.iter().filter(|data| data.is_empty()).count()
-                || original.glyf.is_empty()
+                || original.glyf.is_empty(),
         );
 
         let map: PatchMap = ok!(Cursor::new(table(&encoding.font, b"IFT ")).take());
@@ -83,7 +83,7 @@ fn segments() {
         if base.code_points.contains(code_point) {
             continue;
         }
-        let definition = SubsetDefinition::new([*code_point]);
+        let definition = SubsetDefinition::from_code_points([*code_point]);
         let indices = ok!(map.intersect(&definition));
         assert!(!indices.is_empty());
         let patches = indices
@@ -94,7 +94,7 @@ fn segments() {
         let glyphs = Glyphs::read(&font);
         assert_eq!(
             glyphs.glyf[*glyph_id as usize],
-            original.glyf[*glyph_id as usize]
+            original.glyf[*glyph_id as usize],
         );
     }
 }
@@ -141,9 +141,9 @@ fn segment(data: &[u8], size: usize) -> (SubsetDefinition, Vec<SubsetDefinition>
         .collect::<Vec<_>>();
     let (base, rest) = code_points.split_at(size.min(code_points.len()));
     (
-        SubsetDefinition::new(base.iter().copied()),
+        SubsetDefinition::from_code_points(base.iter().copied()),
         rest.chunks(size)
-            .map(|chunk| SubsetDefinition::new(chunk.iter().copied()))
+            .map(|chunk| SubsetDefinition::from_code_points(chunk.iter().copied()))
             .collect(),
     )
 }

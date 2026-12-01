@@ -19,7 +19,10 @@ fn values() {
                         .map(|i| limit / 2 + i)
                         .filter(|value| *value < limit),
                 );
-                let table = ok!(SparseBitSet::new(values.iter().copied(), branch_factor));
+                let table = ok!(SparseBitSet::from_values(
+                    values.iter().copied(),
+                    branch_factor
+                ));
                 let data = [&*ok!(table.to_bytes()), &[0xFF, 0xFF]].concat();
                 for bias in [0, 1, 1000, 0x10FFFF] {
                     let (other, rest) = ok!(IntSet::<u32>::from_sparse_bit_set_bounded(

@@ -21,7 +21,7 @@ const MAXIMUM_VALUE: u64 = 0x10FFFF;
 
 impl SparseBitSet {
     /// Create an instance given values and a branch factor.
-    pub fn new<T: IntoIterator<Item = u32>>(values: T, branch_factor: u32) -> Result<Self> {
+    pub fn from_values<T: IntoIterator<Item = u32>>(values: T, branch_factor: u32) -> Result<Self> {
         let index = match BRANCH_FACTORS
             .iter()
             .position(|value| *value == branch_factor)
@@ -226,15 +226,18 @@ mod tests {
     ];
 
     #[test]
-    fn new() {
+    fn from_values() {
         for (values, branch_factor, data) in EXAMPLES.iter().copied() {
-            let table = ok!(SparseBitSet::new(values.iter().copied(), branch_factor));
+            let table = ok!(SparseBitSet::from_values(
+                values.iter().copied(),
+                branch_factor
+            ));
             assert_eq!(ok!(table.to_bytes()), data);
         }
 
-        assert!(SparseBitSet::new([1], 16).is_err());
-        assert!(SparseBitSet::new([0x7FFF_FFFF], 2).is_ok());
-        assert!(SparseBitSet::new([0x8000_0000], 2).is_err());
+        assert!(SparseBitSet::from_values([1], 16).is_err());
+        assert!(SparseBitSet::from_values([0x7FFF_FFFF], 2).is_ok());
+        assert!(SparseBitSet::from_values([0x8000_0000], 2).is_err());
 
         let mut source = random::default(42);
         for branch_factor in [2, 4, 8, 32] {
@@ -249,7 +252,10 @@ mod tests {
                             .map(|i| limit / 2 + i)
                             .filter(|value| *value < limit),
                     );
-                    let table = ok!(SparseBitSet::new(values.iter().copied(), branch_factor));
+                    let table = ok!(SparseBitSet::from_values(
+                        values.iter().copied(),
+                        branch_factor
+                    ));
                     assert_eq!(table.branch_factor(), branch_factor);
                     assert_eq!(ok!(table.values(0)), values);
 
@@ -308,7 +314,7 @@ mod tests {
         }
 
         // The values that are larger than the largest code point are ignored.
-        let table = ok!(SparseBitSet::new([0, 0x10FFFF, 0x110000], 4));
+        let table = ok!(SparseBitSet::from_values([0, 0x10FFFF, 0x110000], 4));
         assert_eq!(ok!(table.values(0)), [0, 0x10FFFF].into());
         assert_eq!(ok!(table.values(1)), [1].into());
         let table = SparseBitSet {

@@ -51,7 +51,7 @@ const FORMAT: Tag = Tag(*b"ifgk");
 
 impl GlyphKeyedPatch {
     /// Create an instance given a compatibility identifier and glyph patches.
-    pub fn new(compatibility_id: [u32; 4], patches: &GlyphPatches) -> Result<Self> {
+    pub fn from_patches(compatibility_id: [u32; 4], patches: &GlyphPatches) -> Result<Self> {
         // As in the reference encoder, w3c/ift-encoder, the identifiers are 24 bits wide only
         // when they do not fit otherwise, and the largest size of the decompressed data is the
         // exact one. That encoder also refuses to create a patch without any glyphs, which the
@@ -394,7 +394,7 @@ mod tests {
             tags: vec![Tag(*b"CFF ")],
             data: vec![vec![1; 100], vec![], vec![2; 1000]],
         };
-        let table = ok!(GlyphKeyedPatch::new([1, 2, 3, 4], &patches));
+        let table = ok!(GlyphKeyedPatch::from_patches([1, 2, 3, 4], &patches));
         assert!(table.flags.has_wide_glyph_ids());
         assert_eq!(table.max_uncompressed_size, 5 + 9 + 4 + 16 + 1100);
         assert!(table.stream.len() < 100);

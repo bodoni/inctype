@@ -194,7 +194,7 @@ pub fn encode(
             data,
             ..Default::default()
         };
-        let patch = GlyphKeyedPatch::new(compatibility_id, &patch)?.to_bytes()?;
+        let patch = GlyphKeyedPatch::from_patches(compatibility_id, &patch)?.to_bytes()?;
         let id = EntryID::Integer(entries.len() as u32 + 1);
         patches.push((url_template::expand(url_template, &id)?, patch));
 
@@ -214,7 +214,7 @@ pub fn encode(
                     },
             );
             entry.bias = bias;
-            entry.code_points = Some(SparseBitSet::new(
+            entry.code_points = Some(SparseBitSet::from_values(
                 segment.code_points.iter().map(|value| value - bias),
                 4,
             )?);

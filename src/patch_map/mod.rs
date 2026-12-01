@@ -447,19 +447,19 @@ mod tests {
             entries: vec![
                 Entry {
                     flags: EntryFlags(0b0001_0000),
-                    code_points: Some(ok!(SparseBitSet::new([1, 2, 3], 4))),
+                    code_points: Some(ok!(SparseBitSet::from_values([1, 2, 3], 4))),
                     ..Default::default()
                 },
                 Entry {
                     flags: EntryFlags(0b0001_0000),
-                    code_points: Some(ok!(SparseBitSet::new([4, 5, 6], 4))),
+                    code_points: Some(ok!(SparseBitSet::from_values([4, 5, 6], 4))),
                     ..Default::default()
                 },
                 Entry {
                     flags: EntryFlags(0b0001_0010),
                     child_mode_and_count: 0,
                     child_indices: vec![u24(1)],
-                    code_points: Some(ok!(SparseBitSet::new([1, 2, 3], 4))),
+                    code_points: Some(ok!(SparseBitSet::from_values([1, 2, 3], 4))),
                     ..Default::default()
                 },
                 Entry {
@@ -470,13 +470,13 @@ mod tests {
                 },
                 Entry {
                     flags: EntryFlags(0b0101_0000),
-                    code_points: Some(ok!(SparseBitSet::new([1, 2, 3], 4))),
+                    code_points: Some(ok!(SparseBitSet::from_values([1, 2, 3], 4))),
                     ..Default::default()
                 },
             ],
             ..Default::default()
         };
-        let mut definition = SubsetDefinition::new([2]);
+        let mut definition = SubsetDefinition::from_code_points([2]);
         assert_eq!(ok!(map.intersect(&definition)), [0]);
         definition.feature_tags.insert(Tag(*b"smcp"));
         assert_eq!(ok!(map.intersect(&definition)), [0]);
@@ -485,11 +485,11 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(ok!(map.intersect(&definition)), [0, 1, 2, 3]);
-        let definition = SubsetDefinition::new([5]);
+        let definition = SubsetDefinition::from_code_points([5]);
         assert_eq!(ok!(map.intersect(&definition)), [1]);
-        let definition = SubsetDefinition::new([2, 6]);
+        let definition = SubsetDefinition::from_code_points([2, 6]);
         assert_eq!(ok!(map.intersect(&definition)), [0, 1, 2, 3]);
-        let definition = SubsetDefinition::new([7]);
+        let definition = SubsetDefinition::from_code_points([7]);
         assert!(ok!(map.intersect(&definition)).is_empty());
     }
 

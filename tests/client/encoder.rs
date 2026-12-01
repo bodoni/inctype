@@ -59,7 +59,7 @@ fn apply_all() {
         assert!(
             statuses
                 .values()
-                .all(|status| *status == UrlStatus::Applied)
+                .all(|status| *status == UrlStatus::Applied),
         );
 
         let expanded = ok!(apply(&encoding.font, &encoding.patches));
@@ -98,7 +98,7 @@ fn select_each() {
         let urls = ok!(map.urls());
         let cmap: CharacterMapping = ok!(Cursor::new(table(&data, b"cmap")).take());
         for code_point in ok!(ok!(cmap.select()).mapping::<u32>()).into_keys() {
-            let expected = ok!(map.intersect(&SubsetDefinition::new([code_point])))
+            let expected = ok!(map.intersect(&SubsetDefinition::from_code_points([code_point])))
                 .into_iter()
                 .map(|index| urls[index][0].clone())
                 .collect::<Vec<_>>();
@@ -147,9 +147,9 @@ fn segment(data: &[u8], size: usize) -> (SubsetDefinition, Vec<SubsetDefinition>
         .collect::<Vec<_>>();
     let (base, rest) = code_points.split_at(size.min(code_points.len()));
     (
-        SubsetDefinition::new(base.iter().copied()),
+        SubsetDefinition::from_code_points(base.iter().copied()),
         rest.chunks(size)
-            .map(|chunk| SubsetDefinition::new(chunk.iter().copied()))
+            .map(|chunk| SubsetDefinition::from_code_points(chunk.iter().copied()))
             .collect(),
     )
 }

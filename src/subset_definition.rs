@@ -22,7 +22,7 @@ pub struct SubsetDefinition {
 impl SubsetDefinition {
     /// Create an instance given code points.
     #[inline]
-    pub fn new<T: IntoIterator<Item = u32>>(code_points: T) -> Self {
+    pub fn from_code_points<T: IntoIterator<Item = u32>>(code_points: T) -> Self {
         Self {
             code_points: code_points.into_iter().collect(),
             ..Default::default()
