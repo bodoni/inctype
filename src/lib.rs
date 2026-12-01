@@ -15,6 +15,8 @@ mod font;
 
 pub use typeface::{Error, Result, tape, value, walue};
 
+pub use applier::apply;
+pub use encoder::{Encoding, encode};
 pub use glyph_keyed_patch::GlyphKeyedPatch;
 pub use patch_map::PatchMap;
 pub use sparse_bit_set::SparseBitSet;

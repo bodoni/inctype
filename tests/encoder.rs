@@ -4,11 +4,10 @@ mod support;
 use std::collections::BTreeSet;
 use std::io::Cursor;
 
-use inctype::applier::apply;
-use inctype::encoder::encode;
 use inctype::patch_map::PatchMap;
 use inctype::subset_definition::SubsetDefinition;
 use inctype::tape::Read;
+use inctype::{apply, encode};
 use opentype::Font;
 use opentype::postscript::compact1::FontSet;
 use opentype::tables::GlyphVariations;

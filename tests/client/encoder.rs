@@ -5,11 +5,10 @@ use incremental_font_transfer::patch_group::{PatchGroup, UrlStatus};
 use incremental_font_transfer::patchmap::{
     PatchMap as OtherPatchMap, PatchUrl, SubsetDefinition as OtherSubsetDefinition,
 };
-use inctype::applier::apply;
-use inctype::encoder::encode;
 use inctype::patch_map::PatchMap;
 use inctype::subset_definition::SubsetDefinition;
 use inctype::tape::Read;
+use inctype::{apply, encode};
 use opentype::Font;
 use opentype::postscript::compact1::FontSet;
 use opentype::tables::GlyphVariations;
