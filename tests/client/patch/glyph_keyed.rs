@@ -1,4 +1,4 @@
-use inctype::glyph_keyed_patch::{GlyphKeyedPatch, GlyphPatches};
+use inctype::patch::glyph_keyed::{File, Patches};
 use inctype::value::Write;
 use random::Source;
 use read_fonts::tables::ift::{
@@ -35,14 +35,14 @@ fn patches() {
                 (0..size).map(|_| next(8) as u8).collect::<Vec<_>>()
             })
             .collect::<Vec<_>>();
-        let patches = GlyphPatches {
+        let patches = Patches {
             glyph_ids,
             tags,
             data,
             ..Default::default()
         };
         let compatibility_id = [next(1 << 24), next(1 << 24), next(1 << 24), next(1 << 24)];
-        let table = ok!(GlyphKeyedPatch::from_patches(compatibility_id, &patches));
+        let table = ok!(File::from_patches(compatibility_id, &patches));
         assert_eq!(table.flags.has_wide_glyph_ids(), wide);
         let data = ok!(table.to_bytes());
 

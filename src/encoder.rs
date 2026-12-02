@@ -14,7 +14,7 @@ use truetype::tape::Read;
 use truetype::{GlyphID, Tag, u24};
 
 use crate::font::Tables;
-use crate::glyph_keyed_patch::{GlyphKeyedPatch, GlyphPatches};
+use crate::patch::glyph_keyed::{File, Patches};
 use crate::patch_map::{Entry, EntryFlags, EntryID, PatchFormat, PatchMap};
 use crate::sparse_bit_set::SparseBitSet;
 use crate::subset::Subset;
@@ -188,13 +188,13 @@ pub fn encode(
                     .map(|glyph_id| source[*glyph_id as usize].clone()),
             );
         }
-        let patch = GlyphPatches {
+        let table = Patches {
             glyph_ids,
             tags: sources.iter().map(|(tag, _)| *tag).collect(),
             data,
             ..Default::default()
         };
-        let patch = GlyphKeyedPatch::from_patches(compatibility_id, &patch)?.to_bytes()?;
+        let patch = File::from_patches(compatibility_id, &table)?.to_bytes()?;
         let id = EntryID::Integer(entries.len() as u32 + 1);
         patches.push((template::expand(template, &id)?, patch));
 

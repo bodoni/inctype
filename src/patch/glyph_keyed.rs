@@ -10,8 +10,8 @@ use crate::Result;
 
 table! {
     @define
-    /// A glyph-keyed patch.
-    pub GlyphKeyedPatch { // Glyph keyed patch
+    /// A glyph-keyed patch file.
+    pub File { // Glyph keyed patch
         format                (Tag     ), // format
         reserved              (u32     ), // reserved
         flags                 (Flags   ), // flags
@@ -28,7 +28,7 @@ table! {
     /// The data are given for each table and, within each table, for each glyph. According to the
     /// specification, only `glyf`, `gvar`, `CFF`, and `CFF2` are patched, and other tables are
     /// ignored, which is also what the client, googlefonts/fontations, does.
-    pub GlyphPatches { // GlyphPatches
+    pub Patches { // GlyphPatches
         glyph_count (u32         ), // glyphCount
         table_count (u8          ), // tableCount
         glyph_ids   (Vec<u32>    ), // glyphIds
@@ -49,9 +49,9 @@ flags!(@write pub Flags(u8));
 
 const FORMAT: Tag = Tag(*b"ifgk");
 
-impl GlyphKeyedPatch {
+impl File {
     /// Create an instance given a compatibility identifier and glyph patches.
-    pub fn from_patches(compatibility_id: [u32; 4], patches: &GlyphPatches) -> Result<Self> {
+    pub fn from_patches(compatibility_id: [u32; 4], patches: &Patches) -> Result<Self> {
         // As in the reference encoder, w3c/ift-encoder, the identifiers are 24 bits wide only
         // when they do not fit otherwise, and the largest size of the decompressed data is the
         // exact one. That encoder also refuses to create a patch without any glyphs, which the
@@ -80,7 +80,7 @@ impl GlyphKeyedPatch {
     }
 
     /// Decompress the glyph patches.
-    pub fn patches(&self) -> Result<GlyphPatches> {
+    pub fn patches(&self) -> Result<Patches> {
         // The specification prescribes failing when the decompressed data are larger than
         // stated, which is what is done here and in the client, googlefonts/fontations. The
         // client also fails when anything follows the compressed data, which the specification
@@ -98,7 +98,7 @@ impl GlyphKeyedPatch {
     }
 }
 
-impl crate::value::Read for GlyphKeyedPatch {
+impl crate::value::Read for File {
     fn read<T: crate::tape::Read>(tape: &mut T) -> Result<Self> {
         let format = tape.take()?;
         if format != FORMAT {
@@ -117,7 +117,7 @@ impl crate::value::Read for GlyphKeyedPatch {
     }
 }
 
-impl crate::value::Write for GlyphKeyedPatch {
+impl crate::value::Write for File {
     fn write<T: crate::tape::Write>(&self, tape: &mut T) -> Result<()> {
         tape.give(&self.format)?;
         tape.give(&self.reserved)?;
@@ -128,7 +128,7 @@ impl crate::value::Write for GlyphKeyedPatch {
     }
 }
 
-impl GlyphPatches {
+impl Patches {
     /// Return the data of a glyph in a table given their indices.
     #[inline]
     pub fn get(&self, table_index: usize, glyph_index: usize) -> Option<&[u8]> {
@@ -141,7 +141,7 @@ impl GlyphPatches {
     }
 }
 
-impl crate::walue::Read<'static> for GlyphPatches {
+impl crate::walue::Read<'static> for Patches {
     type Parameter = bool;
 
     fn read<T: crate::tape::Read>(tape: &mut T, wide: bool) -> Result<Self> {
@@ -194,7 +194,7 @@ impl crate::walue::Read<'static> for GlyphPatches {
     }
 }
 
-impl crate::walue::Write<'static> for GlyphPatches {
+impl crate::walue::Write<'static> for Patches {
     type Parameter = bool;
 
     /// Write the glyph patches.
@@ -271,7 +271,7 @@ mod tests {
 
     use truetype::Tag;
 
-    use super::{GlyphKeyedPatch, GlyphPatches};
+    use super::{File, Patches};
     use crate::tape::Read;
     use crate::value::Write;
 
@@ -279,7 +279,7 @@ mod tests {
 
     #[test]
     fn patches() {
-        let patches = GlyphPatches {
+        let patches = Patches {
             glyph_count: 2,
             table_count: 2,
             glyph_ids: vec![2, 7],
@@ -306,7 +306,7 @@ mod tests {
 
         let mut tape = Cursor::new([&[0xFF, 0xFF], &*data].concat());
         ok!(tape.jump(2));
-        let other = ok!(tape.take_given::<GlyphPatches>(false));
+        let other = ok!(tape.take_given::<Patches>(false));
         assert_eq!(other.glyph_ids, patches.glyph_ids);
         assert_eq!(other.tags, patches.tags);
         assert_eq!(other.data, patches.data);
@@ -322,14 +322,14 @@ mod tests {
         assert!(crate::walue::Write::to_bytes(&other, false).is_err());
         let data = ok!(crate::walue::Write::to_bytes(&other, true));
         assert_eq!(data[5..11], [0x00, 0x00, 0x02, 0x01, 0x00, 0x00]);
-        let other = ok!(Cursor::new(data).take_given::<GlyphPatches>(true));
+        let other = ok!(Cursor::new(data).take_given::<Patches>(true));
         assert_eq!(other.glyph_ids, [2, 0x10000]);
         assert_eq!(other.data, patches.data);
     }
 
     #[test]
     fn patches_malformed() {
-        let patches = GlyphPatches {
+        let patches = Patches {
             glyph_count: 2,
             table_count: 1,
             glyph_ids: vec![2, 7],
@@ -339,18 +339,14 @@ mod tests {
         let data = ok!(crate::walue::Write::to_bytes(&patches, false));
         assert!(
             Cursor::new(data.clone())
-                .take_given::<GlyphPatches>(false)
+                .take_given::<Patches>(false)
                 .is_ok()
         );
 
         // The identifiers are not sorted.
         let mut other = data.clone();
         other[6] = 7;
-        assert!(
-            Cursor::new(other)
-                .take_given::<GlyphPatches>(false)
-                .is_err()
-        );
+        assert!(Cursor::new(other).take_given::<Patches>(false).is_err());
         let mut other = patches.clone();
         other.glyph_ids = vec![7, 7];
         assert!(crate::walue::Write::to_bytes(&other, false).is_err());
@@ -364,20 +360,12 @@ mod tests {
         // The offsets are not sorted.
         let mut other = data.clone();
         other[20] = 0;
-        assert!(
-            Cursor::new(other)
-                .take_given::<GlyphPatches>(false)
-                .is_err()
-        );
+        assert!(Cursor::new(other).take_given::<Patches>(false).is_err());
 
         // The data are incomplete.
         let mut other = data.clone();
         other.pop();
-        assert!(
-            Cursor::new(other)
-                .take_given::<GlyphPatches>(false)
-                .is_err()
-        );
+        assert!(Cursor::new(other).take_given::<Patches>(false).is_err());
 
         // The data do not match the glyphs and the tables.
         let mut other = patches.clone();
@@ -387,14 +375,14 @@ mod tests {
 
     #[test]
     fn read() {
-        let patches = GlyphPatches {
+        let patches = Patches {
             glyph_count: 3,
             table_count: 1,
             glyph_ids: vec![1, 2, 0x10000],
             tags: vec![Tag(*b"CFF ")],
             data: vec![vec![1; 100], vec![], vec![2; 1000]],
         };
-        let table = ok!(GlyphKeyedPatch::from_patches([1, 2, 3, 4], &patches));
+        let table = ok!(File::from_patches([1, 2, 3, 4], &patches));
         assert!(table.flags.has_wide_glyph_ids());
         assert_eq!(table.max_uncompressed_size, 5 + 9 + 4 + 16 + 1100);
         assert!(table.stream.len() < 100);
@@ -407,7 +395,7 @@ mod tests {
         );
         assert_eq!(data[25..29], [0, 0, 0x04, 0x6E]);
 
-        let other = ok!(Cursor::new(data.clone()).take::<GlyphKeyedPatch>());
+        let other = ok!(Cursor::new(data.clone()).take::<File>());
         assert_eq!(other.compatibility_id, [1, 2, 3, 4]);
         assert_eq!(other.stream, table.stream);
         assert_eq!(ok!(other.to_bytes()), data);
@@ -419,15 +407,15 @@ mod tests {
         // The format is unknown.
         let mut other = data.clone();
         other[3] = b't';
-        assert!(Cursor::new(other).take::<GlyphKeyedPatch>().is_err());
+        assert!(Cursor::new(other).take::<File>().is_err());
 
         // The decompressed data are larger than stated.
-        let mut other = ok!(Cursor::new(data.clone()).take::<GlyphKeyedPatch>());
+        let mut other = ok!(Cursor::new(data.clone()).take::<File>());
         other.max_uncompressed_size -= 1;
         assert!(other.patches().is_err());
 
         // The compressed data are incomplete.
-        let mut other = ok!(Cursor::new(data.clone()).take::<GlyphKeyedPatch>());
+        let mut other = ok!(Cursor::new(data.clone()).take::<File>());
         other.stream.truncate(other.stream.len() / 2);
         assert!(other.patches().is_err());
     }
