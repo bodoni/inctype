@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use std::io::Cursor;
 
 use incremental_font_transfer::patchmap::{PatchMap as OtherPatchMap, SubsetDefinition};
-use inctype::patch_map::PatchMap;
+use inctype::patch::map::Map;
 use inctype::value::Write;
 use read_fonts::FontRef;
 use read_fonts::collections::IntSet;
@@ -37,7 +37,7 @@ impl Fixture {
 }
 
 /// Read a patch map using the client by placing it in a font.
-pub fn read(table: &PatchMap) -> OtherPatchMap {
+pub fn read(table: &Map) -> OtherPatchMap {
     let mut tape = Cursor::new(vec![]);
     ok!(truetype::write(
         &mut tape,

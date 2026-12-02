@@ -4,7 +4,7 @@ mod support;
 use std::collections::BTreeSet;
 use std::io::Cursor;
 
-use inctype::patch_map::PatchMap;
+use inctype::patch::map::Map;
 use inctype::subset::Subset;
 use inctype::tape::Read;
 use inctype::{apply, encode};
@@ -38,7 +38,7 @@ fn round_trip() {
                 || original.glyf.is_empty(),
         );
 
-        let map: PatchMap = ok!(Cursor::new(table(&encoding.font, b"IFT ")).take());
+        let map: Map = ok!(Cursor::new(table(&encoding.font, b"IFT ")).take());
         assert_eq!(map.entries.len(), encoding.patches.len());
         assert_eq!(
             ok!(map.urls()).into_iter().flatten().collect::<Vec<_>>(),
@@ -52,7 +52,7 @@ fn round_trip() {
 
         let expanded = ok!(apply(&encoding.font, &encoding.patches));
         assert_eq!(Glyphs::read(&expanded), original);
-        let map: PatchMap = ok!(Cursor::new(table(&expanded, b"IFT ")).take());
+        let map: Map = ok!(Cursor::new(table(&expanded, b"IFT ")).take());
         assert!(map.entries.iter().all(|entry| entry.flags.is_ignored()));
         assert!(ok!(map.intersect(&Subset::default())).is_empty());
 
@@ -71,7 +71,7 @@ fn segments() {
     let (base, segments) = segment(&data, 7);
     let template = [&[4], &b"foo/"[..], &[128]].concat();
     let encoding = ok!(encode(&data, &base, &segments, &template, [1, 2, 3, 4]));
-    let map: PatchMap = ok!(Cursor::new(table(&encoding.font, b"IFT ")).take());
+    let map: Map = ok!(Cursor::new(table(&encoding.font, b"IFT ")).take());
     let original = Glyphs::read(&data);
 
     // Each code point selects exactly the patches that are needed for it, and applying those

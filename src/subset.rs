@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 
 use truetype::Tag;
 
-use crate::patch_map::DesignSpaceSegment;
+use crate::patch::map::DesignSpaceSegment;
 
 /// A subset.
 #[derive(Clone, Debug, Default)]

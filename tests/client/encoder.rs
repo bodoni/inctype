@@ -5,7 +5,7 @@ use incremental_font_transfer::patch_group::{PatchGroup, UrlStatus};
 use incremental_font_transfer::patchmap::{
     PatchMap as OtherPatchMap, PatchUrl, SubsetDefinition as OtherSubset,
 };
-use inctype::patch_map::PatchMap;
+use inctype::patch::map::Map;
 use inctype::subset::Subset;
 use inctype::tape::Read;
 use inctype::{apply, encode};
@@ -73,7 +73,7 @@ fn apply_all() {
             &OtherSubset::all(),
         ));
         assert!(!group.has_urls());
-        let map: PatchMap = ok!(Cursor::new(table(&expanded, b"IFT ")).take());
+        let map: Map = ok!(Cursor::new(table(&expanded, b"IFT ")).take());
         assert!(ok!(map.intersect(&Subset::default())).is_empty());
     }
 }
@@ -93,7 +93,7 @@ fn select_each() {
         // The client and the applier select the same patches for each code point.
         let font = ok!(FontRef::new(&encoding.font));
         let other = ok!(OtherPatchMap::new(&font));
-        let map: PatchMap = ok!(Cursor::new(table(&encoding.font, b"IFT ")).take());
+        let map: Map = ok!(Cursor::new(table(&encoding.font, b"IFT ")).take());
         let urls = ok!(map.urls());
         let cmap: CharacterMapping = ok!(Cursor::new(table(&data, b"cmap")).take());
         for code_point in ok!(ok!(cmap.select()).mapping::<u32>()).into_keys() {

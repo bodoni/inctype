@@ -6,7 +6,6 @@ extern crate typeface;
 pub mod applier;
 pub mod encoder;
 pub mod patch;
-pub mod patch_map;
 pub mod sparse_bit_set;
 pub mod subset;
 pub mod template;
@@ -17,6 +16,5 @@ pub use typeface::{Error, Result, tape, value, walue};
 
 pub use applier::apply;
 pub use encoder::{Encoding, encode};
-pub use patch_map::PatchMap;
 pub use sparse_bit_set::SparseBitSet;
 pub use subset::Subset;

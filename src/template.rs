@@ -5,7 +5,7 @@
 use data_encoding::{BASE32HEX_NOPAD, BASE64URL};
 
 use crate::Result;
-use crate::patch_map::EntryID;
+use crate::patch::map::EntryID;
 
 /// Expand a URL template given an entry identifier.
 pub fn expand(mut template: &[u8], id: &EntryID) -> Result<String> {
@@ -52,7 +52,7 @@ pub fn expand(mut template: &[u8], id: &EntryID) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::expand;
-    use crate::patch_map::EntryID;
+    use crate::patch::map::EntryID;
 
     macro_rules! ok(($result:expr) => ($result.unwrap()));
 

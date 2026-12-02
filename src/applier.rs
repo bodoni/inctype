@@ -14,7 +14,7 @@ use truetype::tape::Read;
 
 use crate::font::Tables;
 use crate::patch::glyph_keyed::File;
-use crate::patch_map::{EntryFlags, PatchMap};
+use crate::patch::map::{EntryFlags, Map};
 use crate::value::Write;
 use crate::{Result, value};
 
@@ -33,7 +33,7 @@ pub fn apply(font: &[u8], patches: &[(String, Vec<u8>)]) -> Result<Vec<u8>> {
     };
     let mut maps = vec![];
     for tag in [b"IFT ", b"IFTX"] {
-        if let Some(map) = tables.take::<PatchMap>(tag)? {
+        if let Some(map) = tables.take::<Map>(tag)? {
             maps.push((*tag, map));
         }
     }

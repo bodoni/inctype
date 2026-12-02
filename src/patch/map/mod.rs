@@ -17,7 +17,7 @@ table! {
     ///
     /// The entries carry the identifiers of string type if the offset to the string data is not
     /// zero and the identifiers of integer type otherwise.
-    pub PatchMap { // Patch Map Table
+    pub Map { // Patch Map Table
         format               (u8         ), // format
         reserved             (u24        ), // reserved
         flags                (Flags      ), // flags
@@ -47,7 +47,7 @@ flags! {
 
 flags!(@write pub Flags(u8));
 
-impl PatchMap {
+impl Map {
     /// Return the identifiers of each entry.
     pub fn ids(&self) -> Result<Vec<Vec<EntryID>>> {
         let mut values = Vec::with_capacity(self.entries.len());
@@ -174,7 +174,7 @@ impl PatchMap {
     }
 }
 
-impl crate::value::Read for PatchMap {
+impl crate::value::Read for Map {
     fn read<T: crate::tape::Read>(tape: &mut T) -> Result<Self> {
         let position = tape.position()?;
         let format = tape.take()?;
@@ -246,7 +246,7 @@ impl crate::value::Read for PatchMap {
     }
 }
 
-impl crate::value::Write for PatchMap {
+impl crate::value::Write for Map {
     /// Write the patch map.
     ///
     /// The entries are written immediately after the header, and the string data, if any,
@@ -322,7 +322,7 @@ mod tests {
 
     use truetype::{Tag, u24};
 
-    use super::{Entry, EntryFlags, EntryID, PatchFormat, PatchMap};
+    use super::{Entry, EntryFlags, EntryID, Map, PatchFormat};
     use crate::sparse_bit_set::SparseBitSet;
     use crate::subset::Subset;
     use crate::tape::Read;
@@ -372,7 +372,7 @@ mod tests {
         ];
         let mut tape = Cursor::new([&[0xFF, 0xFF], &*data].concat());
         ok!(tape.jump(2));
-        let table = ok!(tape.take::<PatchMap>());
+        let table = ok!(tape.take::<Map>());
         assert_eq!(tape.position() as usize, 2 + data.len());
 
         assert!(table.flags.has_cff_offset());
@@ -443,7 +443,7 @@ mod tests {
     fn intersect() {
         // The entries are those of the table in the specification, with the ones that are referred
         // to as children placed first.
-        let map = PatchMap {
+        let map = Map {
             entries: vec![
                 Entry {
                     flags: EntryFlags(0b0001_0000),
@@ -512,30 +512,30 @@ mod tests {
             0b0000_0100, // formatFlags
             0x00, 0x00, 0x00, // entryIdDelta
         ];
-        let table = ok!(Cursor::new(data.clone()).take::<PatchMap>());
+        let table = ok!(Cursor::new(data.clone()).take::<Map>());
         assert_eq!(ok!(table.ids()), [vec![EntryID::Integer(1)]]);
 
         // The format is unknown.
         let mut other = data.clone();
         other[0] = 1;
-        assert!(Cursor::new(other).take::<PatchMap>().is_err());
+        assert!(Cursor::new(other).take::<Map>().is_err());
 
         // The default patch format is unknown.
         let mut other = data.clone();
         other[21] = 4;
-        assert!(Cursor::new(other).take::<PatchMap>().is_err());
+        assert!(Cursor::new(other).take::<Map>().is_err());
 
         // The identifier is negative.
         let mut other = data.clone();
         other[37..40].copy_from_slice(&[0xFF, 0xFF, 0xFC]);
-        let table = ok!(Cursor::new(other).take::<PatchMap>());
+        let table = ok!(Cursor::new(other).take::<Map>());
         assert!(table.ids().is_err());
 
         // The child refers to itself.
         let mut other = data.clone();
         other.truncate(36);
         other.extend([0b0000_0010, 0x01, 0x00, 0x00, 0x00]);
-        assert!(Cursor::new(other).take::<PatchMap>().is_err());
+        assert!(Cursor::new(other).take::<Map>().is_err());
 
         // The design-space segment ends before it starts.
         let mut other = data.clone();
@@ -543,12 +543,12 @@ mod tests {
         other.extend([0b0000_0001, 0x00, 0x00, 0x01]);
         other.extend(*b"wght");
         other.extend([0x00, 0x02, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00]);
-        assert!(Cursor::new(other).take::<PatchMap>().is_err());
+        assert!(Cursor::new(other).take::<Map>().is_err());
 
         // The entry is incomplete.
         let mut other = data.clone();
         other.truncate(38);
-        assert!(Cursor::new(other).take::<PatchMap>().is_err());
+        assert!(Cursor::new(other).take::<Map>().is_err());
     }
 
     #[test]
@@ -579,7 +579,7 @@ mod tests {
 
             b'a', b'b', b'c', b'd', b'e', b'f', // entryIdStringData
         ];
-        let table = ok!(Cursor::new(data.clone()).take::<PatchMap>());
+        let table = ok!(Cursor::new(data.clone()).take::<Map>());
         assert_eq!(table.default_patch_format, PatchFormat::TableKeyedFull);
         assert_eq!(table.entries.len(), 4);
         assert_eq!(table.entries[1].id_string_sizes, [u24(3)]);
@@ -606,6 +606,6 @@ mod tests {
         // The string data are incomplete.
         let mut other = data.clone();
         other.pop();
-        assert!(Cursor::new(other).take::<PatchMap>().is_err());
+        assert!(Cursor::new(other).take::<Map>().is_err());
     }
 }

@@ -8,7 +8,7 @@ mod client {
     mod encoder;
     mod patch {
         mod glyph_keyed;
+        mod map;
     }
-    mod patch_map;
     mod sparse_bit_set;
 }

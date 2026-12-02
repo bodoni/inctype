@@ -15,7 +15,7 @@ use truetype::{GlyphID, Tag, u24};
 
 use crate::font::Tables;
 use crate::patch::glyph_keyed::{File, Patches};
-use crate::patch_map::{Entry, EntryFlags, EntryID, PatchFormat, PatchMap};
+use crate::patch::map::{Entry, EntryFlags, EntryID, Map, PatchFormat};
 use crate::sparse_bit_set::SparseBitSet;
 use crate::subset::Subset;
 use crate::value::Write;
@@ -267,7 +267,7 @@ pub fn encode(
     }
 
     // Add the patch map, placing it first so that it can be read before the rest.
-    let map = PatchMap {
+    let map = Map {
         format: 2,
         reserved: u24(0),
         compatibility_id,

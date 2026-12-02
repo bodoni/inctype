@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::io::Cursor;
 
 use incremental_font_transfer::patchmap::{PatchFormat as OtherPatchFormat, SubsetDefinition};
-use inctype::patch_map::{DesignSpaceSegment, Entry, EntryFlags, PatchFormat, PatchMap};
+use inctype::patch::map::{DesignSpaceSegment, Entry, EntryFlags, Map, PatchFormat};
 use inctype::sparse_bit_set::SparseBitSet;
 use inctype::value::Write;
 use random::Source;
@@ -12,7 +12,7 @@ use crate::support::{read, select};
 
 #[test]
 fn integers() {
-    let table = PatchMap {
+    let table = Map {
         format: 2,
         compatibility_id: [1, 2, 3, 4],
         default_patch_format: PatchFormat::GlyphKeyed,
@@ -177,7 +177,7 @@ fn random() {
             entry.flags = EntryFlags(flags);
             entries.push(entry);
         }
-        let table = PatchMap {
+        let table = Map {
             format: 2,
             default_patch_format: PatchFormat::GlyphKeyed,
             template: vec![1, b'/', 128, 1, b'/', 133],
@@ -191,9 +191,7 @@ fn random() {
 
         // Reading back gives the same.
         let data = ok!(table.to_bytes());
-        let table = ok!(inctype::tape::Read::take::<PatchMap>(&mut Cursor::new(
-            &data
-        )));
+        let table = ok!(inctype::tape::Read::take::<Map>(&mut Cursor::new(&data)));
         assert_eq!(ok!(table.to_bytes()), data);
         assert_eq!(ok!(table.urls()), urls);
 
@@ -220,7 +218,7 @@ fn random() {
 
 #[test]
 fn strings() {
-    let table = PatchMap {
+    let table = Map {
         format: 2,
         default_patch_format: PatchFormat::TableKeyedPartial,
         template: vec![128],
