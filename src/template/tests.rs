@@ -1,5 +1,6 @@
-use super::expand;
+use super::{Operation, Record, expand};
 use crate::patch::map::entry;
+use crate::value::Write;
 
 macro_rules! ok(($result:expr) => ($result.unwrap()));
 
@@ -91,4 +92,50 @@ fn expand_string() {
         [0xc3, 0xa0, 0x62, 0x63],
         "//foo.bar/w6BiYw%3D%3D"
     );
+}
+
+#[test]
+fn record_from_bytes() {
+    let table = ok!(Record::from_bytes(&[
+        4, b'f', b'o', b'o', b'/', 129, 130, 131, 132, 128, 133,
+    ]));
+    assert_eq!(
+        table.operations,
+        [
+            Operation::Literal("foo/".into()),
+            Operation::Digit1,
+            Operation::Digit2,
+            Operation::Digit3,
+            Operation::Digit4,
+            Operation::ID32,
+            Operation::ID64,
+        ],
+    );
+}
+
+#[test]
+fn record_write() {
+    let table = Record::from_iter([
+        Operation::Literal("foo/".into()),
+        Operation::Digit1,
+        Operation::Literal("".into()),
+        Operation::ID32,
+    ]);
+    assert_eq!(ok!(table.to_bytes()), [4, b'f', b'o', b'o', b'/', 129, 128]);
+
+    // A long literal is split without breaking characters apart.
+    let literal = "é".repeat(100);
+    let table = Record::from_iter([Operation::Literal(literal.clone())]);
+    let data = ok!(table.to_bytes());
+    assert_eq!(data.len(), 200 + 2);
+    assert_eq!((data[0], data[127]), (126, 74));
+    let table = ok!(Record::from_bytes(&data));
+    assert_eq!(
+        table.operations,
+        [
+            Operation::Literal("é".repeat(63)),
+            Operation::Literal("é".repeat(37)),
+        ],
+    );
+    assert_eq!(table.expand(&entry::ID::Integer(1)), literal);
 }

@@ -8,7 +8,8 @@ use incremental_font_transfer::patchmap::{
 use inctype::patch::Map;
 use inctype::subset::Subset;
 use inctype::tape::Read;
-use inctype::{apply, encode};
+use inctype::template::Operation;
+use inctype::{Template, apply, encode};
 use opentype::Font;
 use opentype::postscript::compact1::FontSet;
 use opentype::tables::GlyphVariations;
@@ -28,7 +29,7 @@ fn apply_all() {
     ] {
         let data = fixture.data();
         let (base, segments) = segment(&data, 20);
-        let template = [&[4], &b"foo/"[..], &[128]].concat();
+        let template = Template::from_iter([Operation::Literal("foo/".into()), Operation::ID32]);
         let encoding = ok!(encode(&data, &base, &segments, &template, [1, 2, 3, 4]));
 
         // The client applies all the patches in one pass.
@@ -87,7 +88,7 @@ fn select_each() {
     ] {
         let data = fixture.data();
         let (base, segments) = segment(&data, 7);
-        let template = [&[4], &b"foo/"[..], &[128]].concat();
+        let template = Template::from_iter([Operation::Literal("foo/".into()), Operation::ID32]);
         let encoding = ok!(encode(&data, &base, &segments, &template, [1, 2, 3, 4]));
 
         // The client and the applier select the same patches for each code point.

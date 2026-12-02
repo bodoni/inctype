@@ -3,7 +3,8 @@
 //! ## Example
 //!
 //! ```
-//! use inctype::{Subset, apply, encode};
+//! use inctype::template::Operation;
+//! use inctype::{Subset, Template, apply, encode};
 //!
 //! macro_rules! ok(($result:expr) => ($result.unwrap()));
 //!
@@ -18,7 +19,7 @@
 //!     Subset::from_code_points(0x100..0x180),
 //! ];
 //! // Address each patch by its identifier followed by an extension.
-//! let template = [&[128][..], &[5], b".ifgk"].concat();
+//! let template = Template::from_iter([Operation::ID32, Operation::Literal(".ifgk".into())]);
 //! let encoding = ok!(encode(&font, &base, &segments, &template, [1, 2, 3, 4]));
 //! assert_eq!(encoding.patches.len(), 2);
 //! assert_eq!(encoding.patches[0].0, "04.ifgk");
@@ -46,3 +47,4 @@ pub use applier::apply;
 pub use bit_set::Record as SparseBitSet;
 pub use encoder::{Encoding, encode};
 pub use subset::Subset;
+pub use template::Record as Template;

@@ -7,7 +7,8 @@ use std::io::Cursor;
 use inctype::patch::Map;
 use inctype::subset::Subset;
 use inctype::tape::Read;
-use inctype::{apply, encode};
+use inctype::template::Operation;
+use inctype::{Template, apply, encode};
 use opentype::Font;
 use opentype::postscript::compact1::FontSet;
 use opentype::tables::GlyphVariations;
@@ -26,7 +27,7 @@ fn round_trip() {
     ] {
         let data = fixture.data();
         let (base, segments) = segment(&data, 20);
-        let template = [&[4], &b"foo/"[..], &[128]].concat();
+        let template = Template::from_iter([Operation::Literal("foo/".into()), Operation::ID32]);
         let encoding = ok!(encode(&data, &base, &segments, &template, [1, 2, 3, 4]));
 
         let initial = Glyphs::read(&encoding.font);
@@ -69,7 +70,7 @@ fn round_trip() {
 fn segments() {
     let data = Fixture::Gingham.data();
     let (base, segments) = segment(&data, 7);
-    let template = [&[4], &b"foo/"[..], &[128]].concat();
+    let template = Template::from_iter([Operation::Literal("foo/".into()), Operation::ID32]);
     let encoding = ok!(encode(&data, &base, &segments, &template, [1, 2, 3, 4]));
     let map: Map = ok!(Cursor::new(table(&encoding.font, b"IFT ")).take());
     let original = Glyphs::read(&data);

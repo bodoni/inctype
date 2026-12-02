@@ -46,7 +46,7 @@ pub fn encode(
     font: &[u8],
     base: &Subset,
     segments: &[Subset],
-    template: &[u8],
+    template: &template::Record,
     compatibility_id: [u32; 4],
 ) -> Result<Encoding> {
     let (version, mut tables) = Tables::read(font)?;
@@ -197,7 +197,7 @@ pub fn encode(
         };
         let patch = GlyphKeyed::from_patches(compatibility_id, &table)?.to_bytes()?;
         let id = entry::ID::Integer(entries.len() as u32 + 1);
-        patches.push((template::expand(template, &id)?, patch));
+        patches.push((template.expand(&id), patch));
 
         let mut entry = entry::Record::default();
         if !segment.feature_tags.is_empty() || !segment.design_space_segments.is_empty() {
@@ -273,7 +273,7 @@ pub fn encode(
         reserved: u24(0),
         compatibility_id,
         patch_format: Format::GlyphKeyed,
-        template: template.to_vec(),
+        template: template.to_bytes()?,
         cff_offset,
         entries,
         ..Default::default()
