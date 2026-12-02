@@ -13,8 +13,9 @@ use truetype::tables::{FontHeader, GlyphMapping, MaximumProfile};
 use truetype::tape::Read;
 
 use crate::font::Tables;
+use crate::patch::Map;
 use crate::patch::glyph_keyed::File;
-use crate::patch::map::{EntryFlags, Map};
+use crate::patch::map::entry;
 use crate::value::Write;
 use crate::{Result, value};
 
@@ -159,7 +160,7 @@ pub fn apply(font: &[u8], patches: &[(String, Vec<u8>)]) -> Result<Vec<u8>> {
                 .iter()
                 .any(|(other, url)| *other == index && entry_urls.first() == Some(url));
             if matches && !entry.flags.is_ignored() {
-                entry.flags = EntryFlags(entry.flags.0 | 0b0100_0000);
+                entry.flags = entry::Flags(entry.flags.0 | 0b0100_0000);
                 modified = true;
             }
         }

@@ -1,5 +1,5 @@
 use super::expand;
-use crate::patch::map::EntryID;
+use crate::patch::map::entry;
 
 macro_rules! ok(($result:expr) => ($result.unwrap()));
 
@@ -8,7 +8,7 @@ macro_rules! ok(($result:expr) => ($result.unwrap()));
 fn expand_integer() {
     macro_rules! check(
         ($template:expr, $id:expr, $value:expr) => (
-            assert_eq!(ok!(expand(&$template, &EntryID::Integer($id))), $value)
+            assert_eq!(ok!(expand(&$template, &entry::ID::Integer($id))), $value)
         );
     );
     check!(
@@ -61,7 +61,7 @@ fn expand_integer() {
 
 #[test]
 fn expand_malformed() {
-    let id = EntryID::Integer(123);
+    let id = entry::ID::Integer(123);
     // The operation is unknown.
     assert!(expand(&[4, b'f', b'o', b'o', b'/', 150], &id).is_err());
     // The literal is empty.
@@ -76,7 +76,7 @@ fn expand_malformed() {
 fn expand_string() {
     macro_rules! check(
         ($template:expr, $id:expr, $value:expr) => (
-            assert_eq!(ok!(expand(&$template, &EntryID::String($id.to_vec()))), $value)
+            assert_eq!(ok!(expand(&$template, &entry::ID::String($id.to_vec()))), $value)
         );
     );
     let template = [

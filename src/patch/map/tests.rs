@@ -2,7 +2,8 @@ use std::io::Cursor;
 
 use truetype::{Tag, u24};
 
-use super::{Entry, EntryFlags, EntryID, Format, Map};
+use super::{Table, entry};
+use crate::patch::Format;
 use crate::sparse_bit_set::SparseBitSet;
 use crate::subset::Subset;
 use crate::tape::Read;
@@ -52,7 +53,7 @@ fn integers() {
     ];
     let mut tape = Cursor::new([&[0xFF, 0xFF], &*data].concat());
     ok!(tape.jump(2));
-    let table = ok!(tape.take::<Map>());
+    let table = ok!(tape.take::<Table>());
     assert_eq!(tape.position() as usize, 2 + data.len());
 
     assert!(table.flags.has_cff_offset());
@@ -100,10 +101,10 @@ fn integers() {
     assert_eq!(
         ok!(table.ids()),
         [
-            vec![EntryID::Integer(1)],
-            vec![EntryID::Integer(4)],
-            vec![EntryID::Integer(2), EntryID::Integer(13)],
-            vec![EntryID::Integer(14)],
+            vec![entry::ID::Integer(1)],
+            vec![entry::ID::Integer(4)],
+            vec![entry::ID::Integer(2), entry::ID::Integer(13)],
+            vec![entry::ID::Integer(14)],
         ],
     );
     assert_eq!(
@@ -123,33 +124,33 @@ fn integers() {
 fn intersect() {
     // The entries are those of the table in the specification, with the ones that are referred
     // to as children placed first.
-    let map = Map {
+    let map = Table {
         entries: vec![
-            Entry {
-                flags: EntryFlags(0b0001_0000),
+            entry::Record {
+                flags: entry::Flags(0b0001_0000),
                 code_points: Some(ok!(SparseBitSet::from_values([1, 2, 3], 4))),
                 ..Default::default()
             },
-            Entry {
-                flags: EntryFlags(0b0001_0000),
+            entry::Record {
+                flags: entry::Flags(0b0001_0000),
                 code_points: Some(ok!(SparseBitSet::from_values([4, 5, 6], 4))),
                 ..Default::default()
             },
-            Entry {
-                flags: EntryFlags(0b0001_0010),
+            entry::Record {
+                flags: entry::Flags(0b0001_0010),
                 child_mode_and_count: 0,
                 child_indices: vec![u24(1)],
                 code_points: Some(ok!(SparseBitSet::from_values([1, 2, 3], 4))),
                 ..Default::default()
             },
-            Entry {
-                flags: EntryFlags(0b0000_0010),
+            entry::Record {
+                flags: entry::Flags(0b0000_0010),
                 child_mode_and_count: 0b1000_0000,
                 child_indices: vec![u24(0), u24(1)],
                 ..Default::default()
             },
-            Entry {
-                flags: EntryFlags(0b0101_0000),
+            entry::Record {
+                flags: entry::Flags(0b0101_0000),
                 code_points: Some(ok!(SparseBitSet::from_values([1, 2, 3], 4))),
                 ..Default::default()
             },
@@ -192,30 +193,30 @@ fn malformed() {
         0b0000_0100, // formatFlags
         0x00, 0x00, 0x00, // entryIdDelta
     ];
-    let table = ok!(Cursor::new(data.clone()).take::<Map>());
-    assert_eq!(ok!(table.ids()), [vec![EntryID::Integer(1)]]);
+    let table = ok!(Cursor::new(data.clone()).take::<Table>());
+    assert_eq!(ok!(table.ids()), [vec![entry::ID::Integer(1)]]);
 
     // The format is unknown.
     let mut other = data.clone();
     other[0] = 1;
-    assert!(Cursor::new(other).take::<Map>().is_err());
+    assert!(Cursor::new(other).take::<Table>().is_err());
 
     // The default patch format is unknown.
     let mut other = data.clone();
     other[21] = 4;
-    assert!(Cursor::new(other).take::<Map>().is_err());
+    assert!(Cursor::new(other).take::<Table>().is_err());
 
     // The identifier is negative.
     let mut other = data.clone();
     other[37..40].copy_from_slice(&[0xFF, 0xFF, 0xFC]);
-    let table = ok!(Cursor::new(other).take::<Map>());
+    let table = ok!(Cursor::new(other).take::<Table>());
     assert!(table.ids().is_err());
 
     // The child refers to itself.
     let mut other = data.clone();
     other.truncate(36);
     other.extend([0b0000_0010, 0x01, 0x00, 0x00, 0x00]);
-    assert!(Cursor::new(other).take::<Map>().is_err());
+    assert!(Cursor::new(other).take::<Table>().is_err());
 
     // The design-space segment ends before it starts.
     let mut other = data.clone();
@@ -223,12 +224,12 @@ fn malformed() {
     other.extend([0b0000_0001, 0x00, 0x00, 0x01]);
     other.extend(*b"wght");
     other.extend([0x00, 0x02, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00]);
-    assert!(Cursor::new(other).take::<Map>().is_err());
+    assert!(Cursor::new(other).take::<Table>().is_err());
 
     // The entry is incomplete.
     let mut other = data.clone();
     other.truncate(38);
-    assert!(Cursor::new(other).take::<Map>().is_err());
+    assert!(Cursor::new(other).take::<Table>().is_err());
 }
 
 #[test]
@@ -259,7 +260,7 @@ fn strings() {
 
         b'a', b'b', b'c', b'd', b'e', b'f', // entryIdStringData
     ];
-    let table = ok!(Cursor::new(data.clone()).take::<Map>());
+    let table = ok!(Cursor::new(data.clone()).take::<Table>());
     assert_eq!(table.patch_format, Format::TableKeyedFull);
     assert_eq!(table.entries.len(), 4);
     assert_eq!(table.entries[1].id_string_sizes, [u24(3)]);
@@ -268,12 +269,12 @@ fn strings() {
     assert_eq!(
         ok!(table.ids()),
         [
-            vec![EntryID::String(b"".to_vec())],
-            vec![EntryID::String(b"abc".to_vec())],
-            vec![EntryID::String(b"abc".to_vec())],
+            vec![entry::ID::String(b"".to_vec())],
+            vec![entry::ID::String(b"abc".to_vec())],
+            vec![entry::ID::String(b"abc".to_vec())],
             vec![
-                EntryID::String(b"d".to_vec()),
-                EntryID::String(b"ef".to_vec()),
+                entry::ID::String(b"d".to_vec()),
+                entry::ID::String(b"ef".to_vec()),
             ],
         ],
     );
@@ -286,5 +287,5 @@ fn strings() {
     // The string data are incomplete.
     let mut other = data.clone();
     other.pop();
-    assert!(Cursor::new(other).take::<Map>().is_err());
+    assert!(Cursor::new(other).take::<Table>().is_err());
 }

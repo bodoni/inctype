@@ -15,7 +15,8 @@ use truetype::{GlyphID, Tag, u24};
 
 use crate::font::Tables;
 use crate::patch::glyph_keyed::{File, Patches};
-use crate::patch::map::{Entry, EntryFlags, EntryID, Format, Map};
+use crate::patch::map::entry;
+use crate::patch::{Format, Map};
 use crate::sparse_bit_set::SparseBitSet;
 use crate::subset::Subset;
 use crate::value::Write;
@@ -195,17 +196,17 @@ pub fn encode(
             ..Default::default()
         };
         let patch = File::from_patches(compatibility_id, &table)?.to_bytes()?;
-        let id = EntryID::Integer(entries.len() as u32 + 1);
+        let id = entry::ID::Integer(entries.len() as u32 + 1);
         patches.push((template::expand(template, &id)?, patch));
 
-        let mut entry = Entry::default();
+        let mut entry = entry::Record::default();
         if !segment.feature_tags.is_empty() || !segment.design_space_segments.is_empty() {
-            entry.flags = EntryFlags(entry.flags.0 | 0b0000_0001);
+            entry.flags = entry::Flags(entry.flags.0 | 0b0000_0001);
             entry.feature_tags = segment.feature_tags.iter().copied().collect();
             entry.design_space_segments = segment.design_space_segments.clone();
         }
         if let Some(bias) = segment.code_points.first().copied() {
-            entry.flags = EntryFlags(
+            entry.flags = entry::Flags(
                 entry.flags.0
                     | if bias <= u16::MAX as u32 {
                         0b0010_0000

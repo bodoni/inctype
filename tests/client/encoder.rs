@@ -5,7 +5,7 @@ use incremental_font_transfer::patch_group::{PatchGroup, UrlStatus};
 use incremental_font_transfer::patchmap::{
     PatchMap as OtherPatchMap, PatchUrl, SubsetDefinition as OtherSubset,
 };
-use inctype::patch::map::Map;
+use inctype::patch::Map;
 use inctype::subset::Subset;
 use inctype::tape::Read;
 use inctype::{apply, encode};

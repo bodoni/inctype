@@ -2,7 +2,8 @@
 //!
 //! [1]: https://www.w3.org/TR/IFT/#patch-map-table
 
-mod element;
+pub mod entry;
+pub mod segment;
 
 #[cfg(test)]
 mod tests;
@@ -10,9 +11,8 @@ mod tests;
 use truetype::u24;
 
 use crate::Result;
+use crate::patch::Format;
 use crate::subset::Subset;
-
-pub use element::*;
 
 table! {
     @define
@@ -20,7 +20,7 @@ table! {
     ///
     /// The entries carry the identifiers of string type if the offset to the string data is not
     /// zero and the identifiers of integer type otherwise.
-    pub Map { // Patch Map Table
+    pub Table { // Patch Map Table
         format           (u8         ), // format
         reserved         (u24        ), // reserved
         flags            (Flags      ), // flags
@@ -34,8 +34,8 @@ table! {
         cff_offset       (Option<u32>), // cffCharStringsOffset
         cff2_offset      (Option<u32>), // cff2CharStringsOffset
 
-        entries     (Vec<Entry>),
-        string_data (Vec<u8>   ),
+        entries     (Vec<entry::Record>),
+        string_data (Vec<u8>           ),
     }
 }
 
@@ -50,16 +50,16 @@ flags! {
 
 flags!(@write pub Flags(u8));
 
-impl Map {
+impl Table {
     /// Return the identifiers of each entry.
-    pub fn ids(&self) -> Result<Vec<Vec<EntryID>>> {
+    pub fn ids(&self) -> Result<Vec<Vec<entry::ID>>> {
         let mut values = Vec::with_capacity(self.entries.len());
         if self.string_offset > 0 {
             let mut last: &[u8] = &[];
             let mut position: usize = 0;
             for entry in self.entries.iter() {
                 if !entry.flags.has_ids() {
-                    values.push(vec![EntryID::String(last.to_vec())]);
+                    values.push(vec![entry::ID::String(last.to_vec())]);
                     continue;
                 }
                 let mut inner = Vec::with_capacity(entry.id_string_sizes.len());
@@ -70,7 +70,7 @@ impl Map {
                         _ => raise!("found a malformed entry identifier in the patch map"),
                     };
                     position += size;
-                    inner.push(EntryID::String(last.to_vec()));
+                    inner.push(entry::ID::String(last.to_vec()));
                 }
                 values.push(inner);
             }
@@ -86,11 +86,11 @@ impl Map {
             // do not produce negative deltas followed by other deltas when encoding, so that the
             // outcome is the same either way.
             let mut last: i64 = 0;
-            let mut next = |delta: i64| -> Result<EntryID> {
+            let mut next = |delta: i64| -> Result<entry::ID> {
                 match u32::try_from(last + 1 + delta / 2) {
                     Ok(value) => {
                         last = value as i64;
-                        Ok(EntryID::Integer(value))
+                        Ok(entry::ID::Integer(value))
                     }
                     _ => raise!("found a malformed entry identifier in the patch map"),
                 }
@@ -177,7 +177,7 @@ impl Map {
     }
 }
 
-impl crate::value::Read for Map {
+impl crate::value::Read for Table {
     fn read<T: crate::tape::Read>(tape: &mut T) -> Result<Self> {
         let position = tape.position()?;
         let format = tape.take()?;
@@ -208,7 +208,7 @@ impl crate::value::Read for Map {
         let mut entries = vec![];
         let mut string_size: u64 = 0;
         for i in 0..entry_count.0 {
-            let entry = tape.take_given::<Entry>(string_offset > 0)?;
+            let entry = tape.take_given::<entry::Record>(string_offset > 0)?;
             if entry.child_indices.iter().any(|index| index.0 >= i) {
                 raise!("found a malformed entry in the patch map");
             }
@@ -249,7 +249,7 @@ impl crate::value::Read for Map {
     }
 }
 
-impl crate::value::Write for Map {
+impl crate::value::Write for Table {
     /// Write the patch map.
     ///
     /// The entries are written immediately after the header, and the string data, if any,

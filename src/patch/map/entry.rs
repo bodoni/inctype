@@ -1,45 +1,38 @@
-use truetype::{Tag, q32, u24};
+//! Entries.
+
+use truetype::{Tag, u24};
 
 use crate::Result;
+use crate::patch::Format;
+use crate::patch::map::segment;
 use crate::sparse_bit_set::SparseBitSet;
 
 table! {
-    @write
-    /// A design-space segment.
-    #[derive(Copy)]
-    pub DesignSpaceSegment { // Design Space Segment
-        tag   (Tag), // tag
-        start (q32), // start
-        end   (q32), // end
-    }
-}
-
-table! {
     @define
-    /// An entry.
+    /// A patch-map entry.
     ///
     /// The fields other than the flags are present in the encoded form as prescribed by the
     /// flags.
-    pub Entry { // Mapping Entry
-        flags                 (EntryFlags             ), // formatFlags
-        feature_count         (u8                     ), // featureCount
-        feature_tags          (Vec<Tag>               ), // featureTags
-        design_space_count    (u16                    ), // designSpaceCount
-        design_space_segments (Vec<DesignSpaceSegment>), // designSpaceSegments
-        child_mode_and_count  (u8                     ), // childEntryMatchModeAndCount
-        child_indices         (Vec<u24>               ), // childEntryIndices
-        id_deltas             (Vec<u24>               ), // entryIdDelta
-        id_string_sizes       (Vec<u24>               ), // entryIdStringLength
-        patch_format          (Option<Format>    ), // patchFormat
-        bias                  (u32                    ), // bias
-        code_points           (Option<SparseBitSet>   ), // codePoints
+    pub Record { // Mapping Entry
+        flags                 (Flags               ), // formatFlags
+        feature_count         (u8                  ), // featureCount
+        feature_tags          (Vec<Tag>            ), // featureTags
+        design_space_count    (u16                 ), // designSpaceCount
+        design_space_segments (Vec<segment::Record>), // designSpaceSegments
+        child_mode_and_count  (u8                  ), // childEntryMatchModeAndCount
+        child_indices         (Vec<u24>            ), // childEntryIndices
+        id_deltas             (Vec<u24>            ), // entryIdDelta
+        id_string_sizes       (Vec<u24>            ), // entryIdStringLength
+        patch_format          (Option<Format>      ), // patchFormat
+        bias                  (u32                 ), // bias
+        code_points           (Option<SparseBitSet>), // codePoints
     }
 }
 
 flags! {
     @define
     /// Entry flags.
-    pub EntryFlags(u8) {
+    pub Flags(u8) {
         0b0000_0001 => has_features,
         0b0000_0010 => has_children,
         0b0000_0100 => has_ids,
@@ -49,27 +42,18 @@ flags! {
     }
 }
 
-flags!(@write pub EntryFlags(u8));
+flags!(@write pub Flags(u8));
 
 /// An entry identifier.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub enum EntryID {
+pub enum ID {
     /// An integer.
     Integer(u32),
     /// A string.
     String(Vec<u8>),
 }
 
-choices! {
-    /// A patch format.
-    pub Format(u8) {
-        1 => TableKeyedFull,
-        2 => TableKeyedPartial,
-        3 => GlyphKeyed,
-    }
-}
-
-impl Entry {
+impl Record {
     /// Check if all the children have to match.
     #[inline]
     pub fn is_conjunctive(&self) -> bool {
@@ -77,7 +61,7 @@ impl Entry {
     }
 }
 
-impl crate::walue::Read<'static> for Entry {
+impl crate::walue::Read<'static> for Record {
     type Parameter = bool;
 
     fn read<T: crate::tape::Read>(tape: &mut T, strings: bool) -> Result<Self> {
@@ -132,7 +116,7 @@ impl crate::walue::Read<'static> for Entry {
     }
 }
 
-impl crate::value::Write for Entry {
+impl crate::value::Write for Record {
     fn write<T: crate::tape::Write>(&self, tape: &mut T) -> Result<()> {
         tape.give(&self.flags)?;
         if self.flags.has_features() {
@@ -183,7 +167,7 @@ impl crate::value::Write for Entry {
     }
 }
 
-impl EntryFlags {
+impl Flags {
     /// Return the size of the bias in bytes.
     #[inline]
     pub fn bias_size(&self) -> usize {
@@ -195,7 +179,7 @@ impl EntryFlags {
     }
 }
 
-impl crate::value::Read for EntryFlags {
+impl crate::value::Read for Flags {
     #[inline]
     fn read<T: crate::tape::Read>(tape: &mut T) -> Result<Self> {
         Ok(Self(tape.take()?))

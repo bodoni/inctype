@@ -4,7 +4,7 @@ mod support;
 use std::collections::BTreeSet;
 use std::io::Cursor;
 
-use inctype::patch::map::Map;
+use inctype::patch::Map;
 use inctype::subset::Subset;
 use inctype::tape::Read;
 use inctype::{apply, encode};

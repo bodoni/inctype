@@ -2,7 +2,8 @@ use std::collections::BTreeSet;
 use std::io::Cursor;
 
 use incremental_font_transfer::patchmap::{PatchFormat as OtherPatchFormat, SubsetDefinition};
-use inctype::patch::map::{DesignSpaceSegment, Entry, EntryFlags, Format, Map};
+use inctype::patch::map::{entry, segment};
+use inctype::patch::{Format, Map};
 use inctype::sparse_bit_set::SparseBitSet;
 use inctype::value::Write;
 use random::Source;
@@ -19,41 +20,41 @@ fn integers() {
         template: [&[4], &b"foo/"[..], &[128]].concat(),
         cff_offset: Some(0x1234),
         entries: vec![
-            Entry {
-                flags: EntryFlags(0b0001_0000),
+            entry::Record {
+                flags: entry::Flags(0b0001_0000),
                 code_points: Some(ok!(SparseBitSet::from_values(0..=17, 4))),
                 ..Default::default()
             },
-            Entry {
-                flags: EntryFlags(0b0010_0100),
+            entry::Record {
+                flags: entry::Flags(0b0010_0100),
                 id_deltas: vec![u24(4)],
                 bias: 65,
                 code_points: Some(ok!(SparseBitSet::from_values(0..=17, 4))),
                 ..Default::default()
             },
-            Entry {
-                flags: EntryFlags(0b0000_1110),
+            entry::Record {
+                flags: entry::Flags(0b0000_1110),
                 child_mode_and_count: 0b1000_0000,
                 child_indices: vec![u24(0), u24(1)],
                 id_deltas: vec![u24(0xFFFFF9), u24(20)],
                 patch_format: Some(Format::TableKeyedFull),
                 ..Default::default()
             },
-            Entry {
-                flags: EntryFlags(0b0011_0000),
+            entry::Record {
+                flags: entry::Flags(0b0011_0000),
                 bias: 0x10000,
                 code_points: Some(ok!(SparseBitSet::from_values([2, 33, 323], 8))),
                 ..Default::default()
             },
-            Entry {
-                flags: EntryFlags(0b0101_0000),
+            entry::Record {
+                flags: entry::Flags(0b0101_0000),
                 code_points: Some(ok!(SparseBitSet::from_values([1000], 2))),
                 ..Default::default()
             },
-            Entry {
-                flags: EntryFlags(0b0001_0001),
+            entry::Record {
+                flags: entry::Flags(0b0001_0001),
                 feature_tags: vec![Tag(*b"liga"), Tag(*b"smcp")],
-                design_space_segments: vec![DesignSpaceSegment {
+                design_space_segments: vec![segment::Record {
                     tag: Tag(*b"wght"),
                     start: q32(100 << 16),
                     end: q32(900 << 16),
@@ -118,7 +119,7 @@ fn random() {
         let mut entries = vec![];
         let mut string_data = vec![];
         for _ in 0..(1 + next(20)) {
-            let mut entry = Entry::default();
+            let mut entry = entry::Record::default();
             let mut flags = 0;
             if next(4) > 0 {
                 flags |= 0b0000_0100;
@@ -174,7 +175,7 @@ fn random() {
             if next(6) == 0 {
                 flags |= 0b0100_0000;
             }
-            entry.flags = EntryFlags(flags);
+            entry.flags = entry::Flags(flags);
             entries.push(entry);
         }
         let table = Map {
@@ -225,14 +226,14 @@ fn strings() {
         cff2_offset: Some(0x5678),
         string_offset: 1,
         entries: vec![
-            Entry {
-                flags: EntryFlags(0b0001_0100),
+            entry::Record {
+                flags: entry::Flags(0b0001_0100),
                 id_string_sizes: vec![u24(3)],
                 code_points: Some(ok!(SparseBitSet::from_values([1], 4))),
                 ..Default::default()
             },
-            Entry {
-                flags: EntryFlags(0b0001_0100),
+            entry::Record {
+                flags: entry::Flags(0b0001_0100),
                 id_string_sizes: vec![u24(0x800001), u24(2)],
                 code_points: Some(ok!(SparseBitSet::from_values([2], 4))),
                 ..Default::default()

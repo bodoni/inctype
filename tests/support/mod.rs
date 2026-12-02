@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use std::io::Cursor;
 
 use incremental_font_transfer::patchmap::{PatchMap as OtherPatchMap, SubsetDefinition};
-use inctype::patch::map::Map;
+use inctype::patch::Map;
 use inctype::value::Write;
 use read_fonts::FontRef;
 use read_fonts::collections::IntSet;

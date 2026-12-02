@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 
 use truetype::Tag;
 
-use crate::patch::map::DesignSpaceSegment;
+use crate::patch::map::segment;
 
 /// A subset.
 #[derive(Clone, Debug, Default)]
@@ -16,7 +16,7 @@ pub struct Subset {
     /// The feature tags.
     pub feature_tags: BTreeSet<Tag>,
     /// The design-space segments.
-    pub design_space_segments: Vec<DesignSpaceSegment>,
+    pub design_space_segments: Vec<segment::Record>,
 }
 
 impl Subset {
@@ -38,7 +38,7 @@ impl Subset {
     }
 
     /// Check if the design-space segments intersect those of another definition.
-    pub(crate) fn intersects_design_space(&self, other: &[DesignSpaceSegment]) -> bool {
+    pub(crate) fn intersects_design_space(&self, other: &[segment::Record]) -> bool {
         self.design_space_segments.iter().any(|one| {
             other.iter().any(|another| {
                 one.tag == another.tag

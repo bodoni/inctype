@@ -8,17 +8,17 @@ mod tests;
 use data_encoding::{BASE32HEX_NOPAD, BASE64URL};
 
 use crate::Result;
-use crate::patch::map::EntryID;
+use crate::patch::map::entry;
 
 /// Expand a URL template given an entry identifier.
-pub fn expand(mut template: &[u8], id: &EntryID) -> Result<String> {
+pub fn expand(mut template: &[u8], id: &entry::ID) -> Result<String> {
     let data = match id {
-        EntryID::Integer(value) => {
+        entry::ID::Integer(value) => {
             let data = value.to_be_bytes();
             let count = data.iter().take(3).take_while(|value| **value == 0).count();
             data[count..].to_vec()
         }
-        EntryID::String(value) => value.clone(),
+        entry::ID::String(value) => value.clone(),
     };
     let id32 = BASE32HEX_NOPAD.encode(&data);
     let mut value = String::new();
