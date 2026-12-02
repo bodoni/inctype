@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::io::Cursor;
 
 use inctype::patch_map::PatchMap;
-use inctype::subset_definition::SubsetDefinition;
+use inctype::subset::Subset;
 use inctype::tape::Read;
 use inctype::{apply, encode};
 use opentype::Font;
@@ -54,7 +54,7 @@ fn round_trip() {
         assert_eq!(Glyphs::read(&expanded), original);
         let map: PatchMap = ok!(Cursor::new(table(&expanded, b"IFT ")).take());
         assert!(map.entries.iter().all(|entry| entry.flags.is_ignored()));
-        assert!(ok!(map.intersect(&SubsetDefinition::default())).is_empty());
+        assert!(ok!(map.intersect(&Subset::default())).is_empty());
 
         // Applying the patches one by one gives the same.
         let mut font = encoding.font.clone();
@@ -82,7 +82,7 @@ fn segments() {
         if base.code_points.contains(code_point) {
             continue;
         }
-        let definition = SubsetDefinition::from_code_points([*code_point]);
+        let definition = Subset::from_code_points([*code_point]);
         let indices = ok!(map.intersect(&definition));
         assert!(!indices.is_empty());
         let patches = indices
@@ -131,7 +131,7 @@ impl Glyphs {
 }
 
 /// Split the code points of a font into a base and segments of a given size.
-fn segment(data: &[u8], size: usize) -> (SubsetDefinition, Vec<SubsetDefinition>) {
+fn segment(data: &[u8], size: usize) -> (Subset, Vec<Subset>) {
     let cmap: CharacterMapping = ok!(Cursor::new(table(data, b"cmap")).take());
     let code_points = ok!(ok!(cmap.select()).mapping::<u32>())
         .into_keys()
@@ -140,9 +140,9 @@ fn segment(data: &[u8], size: usize) -> (SubsetDefinition, Vec<SubsetDefinition>
         .collect::<Vec<_>>();
     let (base, rest) = code_points.split_at(size.min(code_points.len()));
     (
-        SubsetDefinition::from_code_points(base.iter().copied()),
+        Subset::from_code_points(base.iter().copied()),
         rest.chunks(size)
-            .map(|chunk| SubsetDefinition::from_code_points(chunk.iter().copied()))
+            .map(|chunk| Subset::from_code_points(chunk.iter().copied()))
             .collect(),
     )
 }

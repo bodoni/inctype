@@ -7,7 +7,7 @@ mod element;
 use truetype::u24;
 
 use crate::Result;
-use crate::subset_definition::SubsetDefinition;
+use crate::subset::Subset;
 
 pub use element::*;
 
@@ -112,7 +112,7 @@ impl PatchMap {
     ///
     /// The entries marked as ignored are excluded, but they do take part in the evaluation of
     /// the entries that refer to them as children.
-    pub fn intersect(&self, definition: &SubsetDefinition) -> Result<Vec<usize>> {
+    pub fn intersect(&self, definition: &Subset) -> Result<Vec<usize>> {
         let mut values = Vec::with_capacity(self.entries.len());
         for (index, entry) in self.entries.iter().enumerate() {
             // A set of the definition intersects a set of the entry if either is empty or if
@@ -324,7 +324,7 @@ mod tests {
 
     use super::{Entry, EntryFlags, EntryID, PatchFormat, PatchMap};
     use crate::sparse_bit_set::SparseBitSet;
-    use crate::subset_definition::SubsetDefinition;
+    use crate::subset::Subset;
     use crate::tape::Read;
     use crate::value::Write;
 
@@ -476,20 +476,20 @@ mod tests {
             ],
             ..Default::default()
         };
-        let mut definition = SubsetDefinition::from_code_points([2]);
+        let mut definition = Subset::from_code_points([2]);
         assert_eq!(ok!(map.intersect(&definition)), [0]);
         definition.feature_tags.insert(Tag(*b"smcp"));
         assert_eq!(ok!(map.intersect(&definition)), [0]);
-        let definition = SubsetDefinition {
+        let definition = Subset {
             feature_tags: [Tag(*b"smcp")].into_iter().collect(),
             ..Default::default()
         };
         assert_eq!(ok!(map.intersect(&definition)), [0, 1, 2, 3]);
-        let definition = SubsetDefinition::from_code_points([5]);
+        let definition = Subset::from_code_points([5]);
         assert_eq!(ok!(map.intersect(&definition)), [1]);
-        let definition = SubsetDefinition::from_code_points([2, 6]);
+        let definition = Subset::from_code_points([2, 6]);
         assert_eq!(ok!(map.intersect(&definition)), [0, 1, 2, 3]);
-        let definition = SubsetDefinition::from_code_points([7]);
+        let definition = Subset::from_code_points([7]);
         assert!(ok!(map.intersect(&definition)).is_empty());
     }
 

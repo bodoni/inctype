@@ -8,9 +8,9 @@ use truetype::Tag;
 
 use crate::patch_map::DesignSpaceSegment;
 
-/// A subset definition.
+/// A subset.
 #[derive(Clone, Debug, Default)]
-pub struct SubsetDefinition {
+pub struct Subset {
     /// The code points.
     pub code_points: BTreeSet<u32>,
     /// The feature tags.
@@ -19,7 +19,7 @@ pub struct SubsetDefinition {
     pub design_space_segments: Vec<DesignSpaceSegment>,
 }
 
-impl SubsetDefinition {
+impl Subset {
     /// Create an instance given code points.
     #[inline]
     pub fn from_code_points<T: IntoIterator<Item = u32>>(code_points: T) -> Self {

@@ -17,7 +17,7 @@ use crate::font::Tables;
 use crate::glyph_keyed_patch::{GlyphKeyedPatch, GlyphPatches};
 use crate::patch_map::{Entry, EntryFlags, EntryID, PatchFormat, PatchMap};
 use crate::sparse_bit_set::SparseBitSet;
-use crate::subset_definition::SubsetDefinition;
+use crate::subset::Subset;
 use crate::value::Write;
 use crate::{Result, url_template, value};
 
@@ -43,8 +43,8 @@ pub struct Encoding {
 /// Entries are given sequential integer identifiers starting from one.
 pub fn encode(
     font: &[u8],
-    base: &SubsetDefinition,
-    segments: &[SubsetDefinition],
+    base: &Subset,
+    segments: &[Subset],
     url_template: &[u8],
     compatibility_id: [u32; 4],
 ) -> Result<Encoding> {
@@ -80,7 +80,7 @@ pub fn encode(
     let colr = tables.take::<ColorGlyphs>(b"COLR")?;
 
     // Compute the glyphs of each subset definition.
-    let glyphs = |definition: &SubsetDefinition| -> Result<BTreeSet<GlyphID>> {
+    let glyphs = |definition: &Subset| -> Result<BTreeSet<GlyphID>> {
         let mut glyph_ids = BTreeSet::from([0]);
         for code_point in definition.code_points.iter() {
             if let Some(glyph_id) = mapping.get(code_point) {

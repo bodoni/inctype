@@ -8,7 +8,7 @@ pub mod encoder;
 pub mod glyph_keyed_patch;
 pub mod patch_map;
 pub mod sparse_bit_set;
-pub mod subset_definition;
+pub mod subset;
 pub mod url_template;
 
 mod font;
@@ -20,4 +20,4 @@ pub use encoder::{Encoding, encode};
 pub use glyph_keyed_patch::GlyphKeyedPatch;
 pub use patch_map::PatchMap;
 pub use sparse_bit_set::SparseBitSet;
-pub use subset_definition::SubsetDefinition;
+pub use subset::Subset;
