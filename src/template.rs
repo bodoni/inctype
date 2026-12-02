@@ -7,7 +7,7 @@ use data_encoding::{BASE32HEX_NOPAD, BASE64URL};
 use crate::Result;
 use crate::patch_map::EntryID;
 
-/// Expand a template given an entry identifier.
+/// Expand a URL template given an entry identifier.
 pub fn expand(mut template: &[u8], id: &EntryID) -> Result<String> {
     let data = match id {
         EntryID::Integer(value) => {
