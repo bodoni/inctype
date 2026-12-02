@@ -2,7 +2,7 @@ use std::io::Cursor;
 
 use truetype::Tag;
 
-use super::{File, Patches};
+use super::{Patches, Table};
 use crate::tape::Read;
 use crate::value::Write;
 
@@ -113,7 +113,7 @@ fn read() {
         tags: vec![Tag(*b"CFF ")],
         data: vec![vec![1; 100], vec![], vec![2; 1000]],
     };
-    let table = ok!(File::from_patches([1, 2, 3, 4], &patches));
+    let table = ok!(Table::from_patches([1, 2, 3, 4], &patches));
     assert!(table.flags.has_wide_glyph_ids());
     assert_eq!(table.max_uncompressed_size, 5 + 9 + 4 + 16 + 1100);
     assert!(table.stream.len() < 100);
@@ -126,7 +126,7 @@ fn read() {
     );
     assert_eq!(data[25..29], [0, 0, 0x04, 0x6E]);
 
-    let other = ok!(Cursor::new(data.clone()).take::<File>());
+    let other = ok!(Cursor::new(data.clone()).take::<Table>());
     assert_eq!(other.compatibility_id, [1, 2, 3, 4]);
     assert_eq!(other.stream, table.stream);
     assert_eq!(ok!(other.to_bytes()), data);
@@ -138,15 +138,15 @@ fn read() {
     // The format is unknown.
     let mut other = data.clone();
     other[3] = b't';
-    assert!(Cursor::new(other).take::<File>().is_err());
+    assert!(Cursor::new(other).take::<Table>().is_err());
 
     // The decompressed data are larger than stated.
-    let mut other = ok!(Cursor::new(data.clone()).take::<File>());
+    let mut other = ok!(Cursor::new(data.clone()).take::<Table>());
     other.max_uncompressed_size -= 1;
     assert!(other.patches().is_err());
 
     // The compressed data are incomplete.
-    let mut other = ok!(Cursor::new(data.clone()).take::<File>());
+    let mut other = ok!(Cursor::new(data.clone()).take::<Table>());
     other.stream.truncate(other.stream.len() / 2);
     assert!(other.patches().is_err());
 }

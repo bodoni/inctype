@@ -3,6 +3,7 @@
 pub mod glyph_keyed;
 pub mod map;
 
+pub use glyph_keyed::Table as GlyphKeyed;
 pub use map::Table as Map;
 
 choices! {

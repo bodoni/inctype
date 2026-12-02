@@ -13,8 +13,8 @@ use crate::Result;
 
 table! {
     @define
-    /// A glyph-keyed patch file.
-    pub File { // Glyph keyed patch
+    /// A glyph-keyed patch.
+    pub Table { // Glyph keyed patch
         format                (Tag     ), // format
         reserved              (u32     ), // reserved
         flags                 (Flags   ), // flags
@@ -52,7 +52,7 @@ flags!(@write pub Flags(u8));
 
 const FORMAT: Tag = Tag(*b"ifgk");
 
-impl File {
+impl Table {
     /// Create an instance given a compatibility identifier and glyph patches.
     pub fn from_patches(compatibility_id: [u32; 4], patches: &Patches) -> Result<Self> {
         // As in the reference encoder, w3c/ift-encoder, the identifiers are 24 bits wide only
@@ -101,7 +101,7 @@ impl File {
     }
 }
 
-impl crate::value::Read for File {
+impl crate::value::Read for Table {
     fn read<T: crate::tape::Read>(tape: &mut T) -> Result<Self> {
         let format = tape.take()?;
         if format != FORMAT {
@@ -120,7 +120,7 @@ impl crate::value::Read for File {
     }
 }
 
-impl crate::value::Write for File {
+impl crate::value::Write for Table {
     fn write<T: crate::tape::Write>(&self, tape: &mut T) -> Result<()> {
         tape.give(&self.format)?;
         tape.give(&self.reserved)?;

@@ -1,4 +1,5 @@
-use inctype::patch::glyph_keyed::{File, Patches};
+use inctype::patch::GlyphKeyed;
+use inctype::patch::glyph_keyed::Patches;
 use inctype::value::Write;
 use random::Source;
 use read_fonts::tables::ift::{
@@ -42,7 +43,7 @@ fn patches() {
             ..Default::default()
         };
         let compatibility_id = [next(1 << 24), next(1 << 24), next(1 << 24), next(1 << 24)];
-        let table = ok!(File::from_patches(compatibility_id, &patches));
+        let table = ok!(GlyphKeyed::from_patches(compatibility_id, &patches));
         assert_eq!(table.flags.has_wide_glyph_ids(), wide);
         let data = ok!(table.to_bytes());
 

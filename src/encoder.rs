@@ -15,9 +15,9 @@ use truetype::{GlyphID, Tag, u24};
 
 use crate::bit_set;
 use crate::font::Tables;
-use crate::patch::glyph_keyed::{File, Patches};
+use crate::patch::glyph_keyed::Patches;
 use crate::patch::map::entry;
-use crate::patch::{Format, Map};
+use crate::patch::{Format, GlyphKeyed, Map};
 use crate::subset::Subset;
 use crate::value::Write;
 use crate::{Result, template, value};
@@ -195,7 +195,7 @@ pub fn encode(
             data,
             ..Default::default()
         };
-        let patch = File::from_patches(compatibility_id, &table)?.to_bytes()?;
+        let patch = GlyphKeyed::from_patches(compatibility_id, &table)?.to_bytes()?;
         let id = entry::ID::Integer(entries.len() as u32 + 1);
         patches.push((template::expand(template, &id)?, patch));
 

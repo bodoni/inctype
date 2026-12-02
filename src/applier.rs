@@ -13,9 +13,8 @@ use truetype::tables::{FontHeader, GlyphMapping, MaximumProfile};
 use truetype::tape::Read;
 
 use crate::font::Tables;
-use crate::patch::Map;
-use crate::patch::glyph_keyed::File;
 use crate::patch::map::entry;
+use crate::patch::{GlyphKeyed, Map};
 use crate::value::Write;
 use crate::{Result, value};
 
@@ -46,7 +45,7 @@ pub fn apply(font: &[u8], patches: &[(String, Vec<u8>)]) -> Result<Vec<u8>> {
     let mut replacements = BTreeMap::<Tag, BTreeMap<u32, Vec<u8>>>::new();
     let mut urls = Vec::with_capacity(patches.len());
     for (url, data) in patches {
-        let patch: File = Cursor::new(data).take()?;
+        let patch: GlyphKeyed = Cursor::new(data).take()?;
         let index = match maps
             .iter()
             .position(|(_, map)| map.compatibility_id == patch.compatibility_id)
