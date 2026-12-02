@@ -7,7 +7,7 @@ use std::io::Cursor;
 
 use opentype::postscript::compact1::{FontSet, Index, Number, Operator};
 use opentype::tables::{ColorGlyphs, GlyphSubstitution, GlyphVariations};
-use truetype::tables::character_mapping::Encoding as CharacterEncoding;
+use truetype::tables::character_mapping::encoding;
 use truetype::tables::glyph_data;
 use truetype::tables::{CharacterMapping, FontHeader, GlyphData, GlyphMapping, MaximumProfile};
 use truetype::tape::Read;
@@ -67,7 +67,7 @@ pub fn encode(
         .encodings
         .iter()
         .find_map(|encoding| match encoding {
-            CharacterEncoding::Format14(encoding) => Some(encoding.mapping::<u32>()),
+            encoding::Record::Format14(encoding) => Some(encoding.mapping::<u32>()),
             _ => None,
         })
         .unwrap_or_default();

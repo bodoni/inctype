@@ -1,4 +1,4 @@
-//! The patches.
+//! Patches.
 
 pub mod glyph_keyed;
 pub mod map;
