@@ -4,6 +4,9 @@
 
 mod element;
 
+#[cfg(test)]
+mod tests;
+
 use truetype::u24;
 
 use crate::Result;
@@ -315,6 +318,3 @@ impl crate::value::Read for Flags {
         Ok(Self(tape.take()?))
     }
 }
-
-#[cfg(test)]
-mod tests;

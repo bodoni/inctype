@@ -2,6 +2,9 @@
 //!
 //! [1]: https://www.w3.org/TR/IFT/#url-templates
 
+#[cfg(test)]
+mod tests;
+
 use data_encoding::{BASE32HEX_NOPAD, BASE64URL};
 
 use crate::Result;
@@ -48,6 +51,3 @@ pub fn expand(mut template: &[u8], id: &EntryID) -> Result<String> {
     }
     Ok(value)
 }
-
-#[cfg(test)]
-mod tests;

@@ -2,6 +2,9 @@
 //!
 //! [1]: https://www.w3.org/TR/IFT/#sparse-bit-set-decoding
 
+#[cfg(test)]
+mod tests;
+
 use std::collections::{BTreeSet, VecDeque};
 
 use crate::Result;
@@ -196,6 +199,3 @@ impl crate::value::Write for SparseBitSet {
         tape.give_bytes(&self.data)
     }
 }
-
-#[cfg(test)]
-mod tests;

@@ -2,6 +2,9 @@
 //!
 //! [1]: https://www.w3.org/TR/IFT/#glyph-keyed
 
+#[cfg(test)]
+mod tests;
+
 use std::io::{Cursor, Read, Write};
 
 use truetype::{Tag, u24};
@@ -264,6 +267,3 @@ impl crate::value::Read for Flags {
         Ok(Self(tape.take()?))
     }
 }
-
-#[cfg(test)]
-mod tests;
