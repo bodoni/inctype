@@ -28,6 +28,21 @@
 //! let font = ok!(apply(&encoding.font, &encoding.patches[..1]));
 //! assert!(font.len() > encoding.font.len());
 //! ```
+//!
+//! ## Limitations
+//!
+//! The encoder is at an early stage:
+//!
+//! - Only glyph-keyed patches are produced, covering `glyf` with `loca`, `gvar`,
+//!   and `CFF`. There is support for neither `CFF2` nor table-keyed patches, and
+//!   hence all other tables are kept whole in the initial font.
+//! - The segments are to be given by the caller; they are not derived from the
+//!   font.
+//! - The feature tags and the design-space segments of a segment are recorded in
+//!   the patch map, but they do not restrict the glyphs placed in the patch.
+//! - The glyphs needed only when several segments are loaded together, such as a
+//!   ligature whose components belong to different segments, are placed in the
+//!   initial font.
 
 #[macro_use(choices, flags, raise, table)]
 extern crate typeface;
