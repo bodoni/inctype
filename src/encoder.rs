@@ -19,7 +19,7 @@ use crate::patch_map::{Entry, EntryFlags, EntryID, PatchFormat, PatchMap};
 use crate::sparse_bit_set::SparseBitSet;
 use crate::subset::Subset;
 use crate::value::Write;
-use crate::{Result, url_template, value};
+use crate::{Result, template, value};
 
 /// An encoding.
 #[derive(Clone, Debug)]
@@ -45,7 +45,7 @@ pub fn encode(
     font: &[u8],
     base: &Subset,
     segments: &[Subset],
-    url_template: &[u8],
+    template: &[u8],
     compatibility_id: [u32; 4],
 ) -> Result<Encoding> {
     let (version, mut tables) = Tables::read(font)?;
@@ -196,7 +196,7 @@ pub fn encode(
         };
         let patch = GlyphKeyedPatch::from_patches(compatibility_id, &patch)?.to_bytes()?;
         let id = EntryID::Integer(entries.len() as u32 + 1);
-        patches.push((url_template::expand(url_template, &id)?, patch));
+        patches.push((template::expand(template, &id)?, patch));
 
         let mut entry = Entry::default();
         if !segment.feature_tags.is_empty() || !segment.design_space_segments.is_empty() {
@@ -272,7 +272,7 @@ pub fn encode(
         reserved: u24(0),
         compatibility_id,
         default_patch_format: PatchFormat::GlyphKeyed,
-        url_template: url_template.to_vec(),
+        template: template.to_vec(),
         cff_offset,
         entries,
         ..Default::default()

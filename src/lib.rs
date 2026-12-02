@@ -9,7 +9,7 @@ pub mod glyph_keyed_patch;
 pub mod patch_map;
 pub mod sparse_bit_set;
 pub mod subset;
-pub mod url_template;
+pub mod template;
 
 mod font;
 

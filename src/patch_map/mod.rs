@@ -26,8 +26,8 @@ table! {
         entry_count          (u24        ), // entryCount
         entry_offset         (u32        ), // entries
         string_offset        (u32        ), // entryIdStringData
-        url_template_size    (u16        ), // urlTemplateLength
-        url_template         (Vec<u8>    ), // urlTemplate
+        template_size        (u16        ), // urlTemplateLength
+        template             (Vec<u8>    ), // urlTemplate
         cff_offset           (Option<u32>), // cffCharStringsOffset
         cff2_offset          (Option<u32>), // cff2CharStringsOffset
 
@@ -167,7 +167,7 @@ impl PatchMap {
             .iter()
             .map(|ids| {
                 ids.iter()
-                    .map(|id| crate::url_template::expand(&self.url_template, id))
+                    .map(|id| crate::template::expand(&self.template, id))
                     .collect()
             })
             .collect()
@@ -188,8 +188,8 @@ impl crate::value::Read for PatchMap {
         let entry_count = tape.take::<u24>()?;
         let entry_offset = tape.take::<u32>()?;
         let string_offset = tape.take::<u32>()?;
-        let url_template_size = tape.take::<u16>()?;
-        let url_template = tape.take_bytes(url_template_size as usize)?;
+        let template_size = tape.take::<u16>()?;
+        let template = tape.take_bytes(template_size as usize)?;
         let cff_offset = if flags.has_cff_offset() {
             Some(tape.take()?)
         } else {
@@ -236,8 +236,8 @@ impl crate::value::Read for PatchMap {
             entry_count,
             entry_offset,
             string_offset,
-            url_template_size,
-            url_template,
+            template_size,
+            template,
             cff_offset,
             cff2_offset,
             entries,
@@ -256,7 +256,7 @@ impl crate::value::Write for PatchMap {
             Ok(value) if value <= 0xFFFFFF => u24(value),
             _ => raise!("found too many entries in the patch map"),
         };
-        let url_template_size = match u16::try_from(self.url_template.len()) {
+        let template_size = match u16::try_from(self.template.len()) {
             Ok(value) => value,
             _ => raise!("found too large a URL template in the patch map"),
         };
@@ -265,7 +265,7 @@ impl crate::value::Write for PatchMap {
             entries.extend(crate::value::Write::to_bytes(entry)?);
         }
         let mut flags = self.flags.0 & !0b11;
-        let mut entry_offset = 35 + url_template_size as u64;
+        let mut entry_offset = 35 + template_size as u64;
         if self.cff_offset.is_some() {
             flags |= 0b01;
             entry_offset += 4;
@@ -293,8 +293,8 @@ impl crate::value::Write for PatchMap {
         tape.give(&entry_count)?;
         tape.give(&entry_offset)?;
         tape.give(&string_offset)?;
-        tape.give(&url_template_size)?;
-        tape.give_bytes(&self.url_template)?;
+        tape.give(&template_size)?;
+        tape.give_bytes(&self.template)?;
         if let Some(value) = self.cff_offset {
             tape.give(&value)?;
         }
@@ -380,7 +380,7 @@ mod tests {
         assert_eq!(table.compatibility_id, [1, 2, 3, 4]);
         assert_eq!(table.default_patch_format, PatchFormat::GlyphKeyed);
         assert_eq!(table.entry_count, u24(4));
-        assert_eq!(table.url_template, [0x04, b'f', b'o', b'o', b'/', 0x80]);
+        assert_eq!(table.template, [0x04, b'f', b'o', b'o', b'/', 0x80]);
         assert_eq!(table.cff_offset, Some(0x1234));
         assert_eq!(table.cff2_offset, None);
         assert_eq!(table.entries.len(), 4);

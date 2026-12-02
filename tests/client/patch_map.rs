@@ -16,7 +16,7 @@ fn integers() {
         format: 2,
         compatibility_id: [1, 2, 3, 4],
         default_patch_format: PatchFormat::GlyphKeyed,
-        url_template: [&[4], &b"foo/"[..], &[128]].concat(),
+        template: [&[4], &b"foo/"[..], &[128]].concat(),
         cff_offset: Some(0x1234),
         entries: vec![
             Entry {
@@ -180,7 +180,7 @@ fn random() {
         let table = PatchMap {
             format: 2,
             default_patch_format: PatchFormat::GlyphKeyed,
-            url_template: vec![1, b'/', 128, 1, b'/', 133],
+            template: vec![1, b'/', 128, 1, b'/', 133],
             string_offset: strings as u32,
             entries,
             string_data,
@@ -223,7 +223,7 @@ fn strings() {
     let table = PatchMap {
         format: 2,
         default_patch_format: PatchFormat::TableKeyedPartial,
-        url_template: vec![128],
+        template: vec![128],
         cff2_offset: Some(0x5678),
         string_offset: 1,
         entries: vec![
