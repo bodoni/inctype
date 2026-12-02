@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::io::Cursor;
 
 use incremental_font_transfer::patchmap::{PatchFormat as OtherPatchFormat, SubsetDefinition};
-use inctype::patch::map::{DesignSpaceSegment, Entry, EntryFlags, Map, PatchFormat};
+use inctype::patch::map::{DesignSpaceSegment, Entry, EntryFlags, Format, Map};
 use inctype::sparse_bit_set::SparseBitSet;
 use inctype::value::Write;
 use random::Source;
@@ -15,7 +15,7 @@ fn integers() {
     let table = Map {
         format: 2,
         compatibility_id: [1, 2, 3, 4],
-        default_patch_format: PatchFormat::GlyphKeyed,
+        default_patch_format: Format::GlyphKeyed,
         template: [&[4], &b"foo/"[..], &[128]].concat(),
         cff_offset: Some(0x1234),
         entries: vec![
@@ -36,7 +36,7 @@ fn integers() {
                 child_mode_and_count: 0b1000_0000,
                 child_indices: vec![u24(0), u24(1)],
                 id_deltas: vec![u24(0xFFFFF9), u24(20)],
-                patch_format: Some(PatchFormat::TableKeyedFull),
+                patch_format: Some(Format::TableKeyedFull),
                 ..Default::default()
             },
             Entry {
@@ -165,9 +165,9 @@ fn random() {
                 flags |= 0b0000_1000;
                 entry.patch_format = Some(
                     [
-                        PatchFormat::TableKeyedFull,
-                        PatchFormat::TableKeyedPartial,
-                        PatchFormat::GlyphKeyed,
+                        Format::TableKeyedFull,
+                        Format::TableKeyedPartial,
+                        Format::GlyphKeyed,
                     ][next(3) as usize],
                 );
             }
@@ -179,7 +179,7 @@ fn random() {
         }
         let table = Map {
             format: 2,
-            default_patch_format: PatchFormat::GlyphKeyed,
+            default_patch_format: Format::GlyphKeyed,
             template: vec![1, b'/', 128, 1, b'/', 133],
             string_offset: strings as u32,
             entries,
@@ -220,7 +220,7 @@ fn random() {
 fn strings() {
     let table = Map {
         format: 2,
-        default_patch_format: PatchFormat::TableKeyedPartial,
+        default_patch_format: Format::TableKeyedPartial,
         template: vec![128],
         cff2_offset: Some(0x5678),
         string_offset: 1,

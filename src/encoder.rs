@@ -15,7 +15,7 @@ use truetype::{GlyphID, Tag, u24};
 
 use crate::font::Tables;
 use crate::patch::glyph_keyed::{File, Patches};
-use crate::patch::map::{Entry, EntryFlags, EntryID, Map, PatchFormat};
+use crate::patch::map::{Entry, EntryFlags, EntryID, Format, Map};
 use crate::sparse_bit_set::SparseBitSet;
 use crate::subset::Subset;
 use crate::value::Write;
@@ -271,7 +271,7 @@ pub fn encode(
         format: 2,
         reserved: u24(0),
         compatibility_id,
-        default_patch_format: PatchFormat::GlyphKeyed,
+        default_patch_format: Format::GlyphKeyed,
         template: template.to_vec(),
         cff_offset,
         entries,

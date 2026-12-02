@@ -25,7 +25,7 @@ table! {
         reserved             (u24        ), // reserved
         flags                (Flags      ), // flags
         compatibility_id     ([u32; 4]   ), // compatibilityId
-        default_patch_format (PatchFormat), // defaultPatchFormat
+        default_patch_format (Format     ), // defaultPatchFormat
         entry_count          (u24        ), // entryCount
         entry_offset         (u32        ), // entries
         string_offset        (u32        ), // entryIdStringData

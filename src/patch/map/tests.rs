@@ -2,7 +2,7 @@ use std::io::Cursor;
 
 use truetype::{Tag, u24};
 
-use super::{Entry, EntryFlags, EntryID, Map, PatchFormat};
+use super::{Entry, EntryFlags, EntryID, Format, Map};
 use crate::sparse_bit_set::SparseBitSet;
 use crate::subset::Subset;
 use crate::tape::Read;
@@ -58,7 +58,7 @@ fn integers() {
     assert!(table.flags.has_cff_offset());
     assert!(!table.flags.has_cff2_offset());
     assert_eq!(table.compatibility_id, [1, 2, 3, 4]);
-    assert_eq!(table.default_patch_format, PatchFormat::GlyphKeyed);
+    assert_eq!(table.default_patch_format, Format::GlyphKeyed);
     assert_eq!(table.entry_count, u24(4));
     assert_eq!(table.template, [0x04, b'f', b'o', b'o', b'/', 0x80]);
     assert_eq!(table.cff_offset, Some(0x1234));
@@ -88,7 +88,7 @@ fn integers() {
     assert!(entry.is_conjunctive());
     assert_eq!(entry.child_indices, [u24(0), u24(1)]);
     assert_eq!(entry.id_deltas, [u24(0xFFFFF9), u24(0x14)]);
-    assert_eq!(entry.patch_format, Some(PatchFormat::TableKeyedFull));
+    assert_eq!(entry.patch_format, Some(Format::TableKeyedFull));
     assert!(entry.code_points.is_none());
 
     let entry = &table.entries[3];
@@ -260,7 +260,7 @@ fn strings() {
         b'a', b'b', b'c', b'd', b'e', b'f', // entryIdStringData
     ];
     let table = ok!(Cursor::new(data.clone()).take::<Map>());
-    assert_eq!(table.default_patch_format, PatchFormat::TableKeyedFull);
+    assert_eq!(table.default_patch_format, Format::TableKeyedFull);
     assert_eq!(table.entries.len(), 4);
     assert_eq!(table.entries[1].id_string_sizes, [u24(3)]);
     assert_eq!(table.entries[3].id_string_sizes, [u24(0x800001), u24(2)]);

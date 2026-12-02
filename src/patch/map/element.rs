@@ -30,7 +30,7 @@ table! {
         child_indices         (Vec<u24>               ), // childEntryIndices
         id_deltas             (Vec<u24>               ), // entryIdDelta
         id_string_sizes       (Vec<u24>               ), // entryIdStringLength
-        patch_format          (Option<PatchFormat>    ), // patchFormat
+        patch_format          (Option<Format>    ), // patchFormat
         bias                  (u32                    ), // bias
         code_points           (Option<SparseBitSet>   ), // codePoints
     }
@@ -62,7 +62,7 @@ pub enum EntryID {
 
 choices! {
     /// A patch format.
-    pub PatchFormat(u8) {
+    pub Format(u8) {
         1 => TableKeyedFull,
         2 => TableKeyedPartial,
         3 => GlyphKeyed,
