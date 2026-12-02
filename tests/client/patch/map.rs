@@ -15,7 +15,7 @@ fn integers() {
     let table = Map {
         format: 2,
         compatibility_id: [1, 2, 3, 4],
-        default_patch_format: Format::GlyphKeyed,
+        patch_format: Format::GlyphKeyed,
         template: [&[4], &b"foo/"[..], &[128]].concat(),
         cff_offset: Some(0x1234),
         entries: vec![
@@ -179,7 +179,7 @@ fn random() {
         }
         let table = Map {
             format: 2,
-            default_patch_format: Format::GlyphKeyed,
+            patch_format: Format::GlyphKeyed,
             template: vec![1, b'/', 128, 1, b'/', 133],
             string_offset: strings as u32,
             entries,
@@ -220,7 +220,7 @@ fn random() {
 fn strings() {
     let table = Map {
         format: 2,
-        default_patch_format: Format::TableKeyedPartial,
+        patch_format: Format::TableKeyedPartial,
         template: vec![128],
         cff2_offset: Some(0x5678),
         string_offset: 1,

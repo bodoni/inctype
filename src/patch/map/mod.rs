@@ -21,18 +21,18 @@ table! {
     /// The entries carry the identifiers of string type if the offset to the string data is not
     /// zero and the identifiers of integer type otherwise.
     pub Map { // Patch Map Table
-        format               (u8         ), // format
-        reserved             (u24        ), // reserved
-        flags                (Flags      ), // flags
-        compatibility_id     ([u32; 4]   ), // compatibilityId
-        default_patch_format (Format     ), // defaultPatchFormat
-        entry_count          (u24        ), // entryCount
-        entry_offset         (u32        ), // entries
-        string_offset        (u32        ), // entryIdStringData
-        template_size        (u16        ), // urlTemplateLength
-        template             (Vec<u8>    ), // urlTemplate
-        cff_offset           (Option<u32>), // cffCharStringsOffset
-        cff2_offset          (Option<u32>), // cff2CharStringsOffset
+        format           (u8         ), // format
+        reserved         (u24        ), // reserved
+        flags            (Flags      ), // flags
+        compatibility_id ([u32; 4]   ), // compatibilityId
+        patch_format     (Format     ), // defaultPatchFormat
+        entry_count      (u24        ), // entryCount
+        entry_offset     (u32        ), // entries
+        string_offset    (u32        ), // entryIdStringData
+        template_size    (u16        ), // urlTemplateLength
+        template         (Vec<u8>    ), // urlTemplate
+        cff_offset       (Option<u32>), // cffCharStringsOffset
+        cff2_offset      (Option<u32>), // cff2CharStringsOffset
 
         entries     (Vec<Entry>),
         string_data (Vec<u8>   ),
@@ -187,7 +187,7 @@ impl crate::value::Read for Map {
         let reserved = tape.take()?;
         let flags = tape.take::<Flags>()?;
         let compatibility_id = [tape.take()?, tape.take()?, tape.take()?, tape.take()?];
-        let default_patch_format = tape.take()?;
+        let patch_format = tape.take()?;
         let entry_count = tape.take::<u24>()?;
         let entry_offset = tape.take::<u32>()?;
         let string_offset = tape.take::<u32>()?;
@@ -235,7 +235,7 @@ impl crate::value::Read for Map {
             reserved,
             flags,
             compatibility_id,
-            default_patch_format,
+            patch_format,
             entry_count,
             entry_offset,
             string_offset,
@@ -292,7 +292,7 @@ impl crate::value::Write for Map {
         tape.give(&self.reserved)?;
         tape.give(&flags)?;
         tape.give(&self.compatibility_id[..])?;
-        tape.give(&self.default_patch_format)?;
+        tape.give(&self.patch_format)?;
         tape.give(&entry_count)?;
         tape.give(&entry_offset)?;
         tape.give(&string_offset)?;

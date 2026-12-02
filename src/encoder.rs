@@ -271,7 +271,7 @@ pub fn encode(
         format: 2,
         reserved: u24(0),
         compatibility_id,
-        default_patch_format: Format::GlyphKeyed,
+        patch_format: Format::GlyphKeyed,
         template: template.to_vec(),
         cff_offset,
         entries,

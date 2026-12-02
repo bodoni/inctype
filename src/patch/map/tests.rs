@@ -58,7 +58,7 @@ fn integers() {
     assert!(table.flags.has_cff_offset());
     assert!(!table.flags.has_cff2_offset());
     assert_eq!(table.compatibility_id, [1, 2, 3, 4]);
-    assert_eq!(table.default_patch_format, Format::GlyphKeyed);
+    assert_eq!(table.patch_format, Format::GlyphKeyed);
     assert_eq!(table.entry_count, u24(4));
     assert_eq!(table.template, [0x04, b'f', b'o', b'o', b'/', 0x80]);
     assert_eq!(table.cff_offset, Some(0x1234));
@@ -260,7 +260,7 @@ fn strings() {
         b'a', b'b', b'c', b'd', b'e', b'f', // entryIdStringData
     ];
     let table = ok!(Cursor::new(data.clone()).take::<Map>());
-    assert_eq!(table.default_patch_format, Format::TableKeyedFull);
+    assert_eq!(table.patch_format, Format::TableKeyedFull);
     assert_eq!(table.entries.len(), 4);
     assert_eq!(table.entries[1].id_string_sizes, [u24(3)]);
     assert_eq!(table.entries[3].id_string_sizes, [u24(0x800001), u24(2)]);
