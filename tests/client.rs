@@ -5,10 +5,10 @@
 mod support;
 
 mod client {
+    mod bit_set;
     mod encoder;
     mod patch {
         mod glyph_keyed;
         mod map;
     }
-    mod sparse_bit_set;
 }

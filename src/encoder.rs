@@ -13,16 +13,16 @@ use truetype::tables::{CharacterMapping, FontHeader, GlyphData, GlyphMapping, Ma
 use truetype::tape::Read;
 use truetype::{GlyphID, Tag, u24};
 
+use crate::bit_set;
 use crate::font::Tables;
 use crate::patch::glyph_keyed::{File, Patches};
 use crate::patch::map::entry;
 use crate::patch::{Format, Map};
-use crate::sparse_bit_set::SparseBitSet;
 use crate::subset::Subset;
 use crate::value::Write;
 use crate::{Result, template, value};
 
-/// An encoding.
+/// An incremental encoding of a font.
 #[derive(Clone, Debug)]
 pub struct Encoding {
     /// The initial font.
@@ -215,7 +215,7 @@ pub fn encode(
                     },
             );
             entry.bias = bias;
-            entry.code_points = Some(SparseBitSet::from_values(
+            entry.code_points = Some(bit_set::Record::from_values(
                 segment.code_points.iter().map(|value| value - bias),
                 4,
             )?);

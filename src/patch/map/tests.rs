@@ -3,8 +3,8 @@ use std::io::Cursor;
 use truetype::{Tag, u24};
 
 use super::{Table, entry};
+use crate::bit_set;
 use crate::patch::Format;
-use crate::sparse_bit_set::SparseBitSet;
 use crate::subset::Subset;
 use crate::tape::Read;
 use crate::value::Write;
@@ -128,19 +128,19 @@ fn intersect() {
         entries: vec![
             entry::Record {
                 flags: entry::Flags(0b0001_0000),
-                code_points: Some(ok!(SparseBitSet::from_values([1, 2, 3], 4))),
+                code_points: Some(ok!(bit_set::Record::from_values([1, 2, 3], 4))),
                 ..Default::default()
             },
             entry::Record {
                 flags: entry::Flags(0b0001_0000),
-                code_points: Some(ok!(SparseBitSet::from_values([4, 5, 6], 4))),
+                code_points: Some(ok!(bit_set::Record::from_values([4, 5, 6], 4))),
                 ..Default::default()
             },
             entry::Record {
                 flags: entry::Flags(0b0001_0010),
                 child_mode_and_count: 0,
                 child_indices: vec![u24(1)],
-                code_points: Some(ok!(SparseBitSet::from_values([1, 2, 3], 4))),
+                code_points: Some(ok!(bit_set::Record::from_values([1, 2, 3], 4))),
                 ..Default::default()
             },
             entry::Record {
@@ -151,7 +151,7 @@ fn intersect() {
             },
             entry::Record {
                 flags: entry::Flags(0b0101_0000),
-                code_points: Some(ok!(SparseBitSet::from_values([1, 2, 3], 4))),
+                code_points: Some(ok!(bit_set::Record::from_values([1, 2, 3], 4))),
                 ..Default::default()
             },
         ],

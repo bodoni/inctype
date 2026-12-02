@@ -1,12 +1,40 @@
 //! Incremental font transfer.
+//!
+//! ## Example
+//!
+//! ```
+//! use inctype::{Subset, apply, encode};
+//!
+//! macro_rules! ok(($result:expr) => ($result.unwrap()));
+//!
+//! let path = "SourceSerifPro-Regular.otf";
+//! # let path = "tests/fixtures/SourceSerifPro-Regular.otf";
+//! let font = ok!(std::fs::read(path));
+//!
+//! // Keep Basic Latin in the initial font, and put the rest into two patches.
+//! let base = Subset::from_code_points(0x20..0x7F);
+//! let segments = [
+//!     Subset::from_code_points(0xA0..0x100),
+//!     Subset::from_code_points(0x100..0x180),
+//! ];
+//! // Address each patch by its identifier followed by an extension.
+//! let template = [&[128][..], &[5], b".ifgk"].concat();
+//! let encoding = ok!(encode(&font, &base, &segments, &template, [1, 2, 3, 4]));
+//! assert_eq!(encoding.patches.len(), 2);
+//! assert_eq!(encoding.patches[0].0, "04.ifgk");
+//!
+//! // Extend the initial font with the first patch.
+//! let font = ok!(apply(&encoding.font, &encoding.patches[..1]));
+//! assert!(font.len() > encoding.font.len());
+//! ```
 
 #[macro_use(choices, flags, raise, table)]
 extern crate typeface;
 
 pub mod applier;
+pub mod bit_set;
 pub mod encoder;
 pub mod patch;
-pub mod sparse_bit_set;
 pub mod subset;
 pub mod template;
 
@@ -15,6 +43,6 @@ mod font;
 pub use typeface::{Error, Result, tape, value, walue};
 
 pub use applier::apply;
+pub use bit_set::Record as SparseBitSet;
 pub use encoder::{Encoding, encode};
-pub use sparse_bit_set::SparseBitSet;
 pub use subset::Subset;

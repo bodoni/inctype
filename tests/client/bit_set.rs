@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use inctype::sparse_bit_set::SparseBitSet;
+use inctype::SparseBitSet;
 use inctype::value::Write;
 use random::Source;
 use read_fonts::collections::IntSet;

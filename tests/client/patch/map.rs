@@ -2,9 +2,9 @@ use std::collections::BTreeSet;
 use std::io::Cursor;
 
 use incremental_font_transfer::patchmap::{PatchFormat as OtherPatchFormat, SubsetDefinition};
+use inctype::SparseBitSet;
 use inctype::patch::map::{entry, segment};
 use inctype::patch::{Format, Map};
-use inctype::sparse_bit_set::SparseBitSet;
 use inctype::value::Write;
 use random::Source;
 use truetype::{Tag, q32, u24};

@@ -3,9 +3,9 @@
 use truetype::{Tag, u24};
 
 use crate::Result;
+use crate::bit_set;
 use crate::patch::Format;
 use crate::patch::map::segment;
-use crate::sparse_bit_set::SparseBitSet;
 
 table! {
     @define
@@ -14,18 +14,18 @@ table! {
     /// The fields other than the flags are present in the encoded form as prescribed by the
     /// flags.
     pub Record { // Mapping Entry
-        flags                 (Flags               ), // formatFlags
-        feature_count         (u8                  ), // featureCount
-        feature_tags          (Vec<Tag>            ), // featureTags
-        design_space_count    (u16                 ), // designSpaceCount
-        design_space_segments (Vec<segment::Record>), // designSpaceSegments
-        child_mode_and_count  (u8                  ), // childEntryMatchModeAndCount
-        child_indices         (Vec<u24>            ), // childEntryIndices
-        id_deltas             (Vec<u24>            ), // entryIdDelta
-        id_string_sizes       (Vec<u24>            ), // entryIdStringLength
-        patch_format          (Option<Format>      ), // patchFormat
-        bias                  (u32                 ), // bias
-        code_points           (Option<SparseBitSet>), // codePoints
+        flags                 (Flags                  ), // formatFlags
+        feature_count         (u8                     ), // featureCount
+        feature_tags          (Vec<Tag>               ), // featureTags
+        design_space_count    (u16                    ), // designSpaceCount
+        design_space_segments (Vec<segment::Record>   ), // designSpaceSegments
+        child_mode_and_count  (u8                     ), // childEntryMatchModeAndCount
+        child_indices         (Vec<u24>               ), // childEntryIndices
+        id_deltas             (Vec<u24>               ), // entryIdDelta
+        id_string_sizes       (Vec<u24>               ), // entryIdStringLength
+        patch_format          (Option<Format>         ), // patchFormat
+        bias                  (u32                    ), // bias
+        code_points           (Option<bit_set::Record>), // codePoints
     }
 }
 

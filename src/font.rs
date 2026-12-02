@@ -1,5 +1,3 @@
-//! Helpers for fonts.
-
 use std::io::Cursor;
 
 use opentype::Font;

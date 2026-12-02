@@ -8,7 +8,7 @@ use truetype::Tag;
 
 use crate::patch::map::segment;
 
-/// A subset.
+/// A subset definition.
 #[derive(Clone, Debug, Default)]
 pub struct Subset {
     /// The code points.

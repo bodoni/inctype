@@ -12,7 +12,7 @@ use crate::Result;
 table! {
     @define
     /// A sparse bit set.
-    pub SparseBitSet { // Sparse Bit Set
+    pub Record { // Sparse Bit Set
         header (u8     ), // header
         data   (Vec<u8>), // treeData
     }
@@ -22,7 +22,7 @@ const BRANCH_FACTORS: [u32; 4] = [2, 4, 8, 32];
 const MAXIMUM_HEIGHTS: [u32; 4] = [31, 16, 11, 7];
 const MAXIMUM_VALUE: u64 = 0x10FFFF;
 
-impl SparseBitSet {
+impl Record {
     /// Create an instance given values and a branch factor.
     pub fn from_values<T: IntoIterator<Item = u32>>(values: T, branch_factor: u32) -> Result<Self> {
         let index = match BRANCH_FACTORS
@@ -158,7 +158,7 @@ impl SparseBitSet {
     }
 }
 
-impl crate::value::Read for SparseBitSet {
+impl crate::value::Read for Record {
     fn read<T: crate::tape::Read>(tape: &mut T) -> Result<Self> {
         let mut table = Self {
             header: tape.take()?,
@@ -193,7 +193,7 @@ impl crate::value::Read for SparseBitSet {
     }
 }
 
-impl crate::value::Write for SparseBitSet {
+impl crate::value::Write for Record {
     fn write<T: crate::tape::Write>(&self, tape: &mut T) -> Result<()> {
         tape.give(&self.header)?;
         tape.give_bytes(&self.data)
