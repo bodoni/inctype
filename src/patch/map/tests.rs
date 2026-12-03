@@ -161,11 +161,12 @@ fn intersect() {
     assert_eq!(ok!(map.intersect(&definition)), [0]);
     definition.feature_tags.insert(Tag(*b"smcp"));
     assert_eq!(ok!(map.intersect(&definition)), [0]);
+    // An entry with code points does not intersect a definition without any.
     let definition = Subset {
         feature_tags: [Tag(*b"smcp")].into_iter().collect(),
         ..Default::default()
     };
-    assert_eq!(ok!(map.intersect(&definition)), [0, 1, 2, 3]);
+    assert!(ok!(map.intersect(&definition)).is_empty());
     let definition = Subset::from_code_points([5]);
     assert_eq!(ok!(map.intersect(&definition)), [1]);
     let definition = Subset::from_code_points([2, 6]);

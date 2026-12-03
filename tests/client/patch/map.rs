@@ -1,15 +1,84 @@
 use std::collections::BTreeSet;
 use std::io::Cursor;
 
-use incremental_font_transfer::patchmap::{PatchFormat as OtherPatchFormat, SubsetDefinition};
+use incremental_font_transfer::patchmap::{
+    FeatureSet, PatchFormat as OtherPatchFormat, SubsetDefinition,
+};
 use inctype::BitSet;
+use inctype::Subset;
 use inctype::patch::map::{entry, segment};
 use inctype::patch::{Format, Map};
 use inctype::value::Write;
 use random::Source;
+use read_fonts::collections::IntSet;
 use truetype::{Tag, q32, u24};
 
 use crate::support::{read, select};
+
+#[test]
+fn features() {
+    let smcp = Tag(*b"smcp");
+    let table = Map {
+        format: 2,
+        patch_format: Format::GlyphKeyed,
+        template: [&[4], &b"foo/"[..], &[128]].concat(),
+        entries: vec![
+            entry::Record {
+                flags: entry::Flags(0b0001_0000),
+                code_points: Some(ok!(BitSet::from_values([1], 4))),
+                ..Default::default()
+            },
+            entry::Record {
+                flags: entry::Flags(0b0000_0001),
+                feature_tags: vec![smcp],
+                ..Default::default()
+            },
+            entry::Record {
+                flags: entry::Flags(0b0001_0001),
+                feature_tags: vec![smcp],
+                code_points: Some(ok!(BitSet::from_values([1], 4))),
+                ..Default::default()
+            },
+            entry::Record::default(),
+        ],
+        ..Default::default()
+    };
+    let urls = ok!(table.urls());
+    let other = read(&table);
+
+    // The client and the patch map select the same entries for definitions with and without
+    // code points and feature tags.
+    for (code_points, feature_tags) in [
+        (vec![], vec![]),
+        (vec![1], vec![]),
+        (vec![2], vec![]),
+        (vec![], vec![smcp]),
+        (vec![], vec![Tag(*b"liga")]),
+        (vec![1], vec![smcp]),
+    ] {
+        let definition = Subset {
+            code_points: code_points.iter().copied().collect(),
+            feature_tags: feature_tags.iter().copied().collect(),
+            ..Default::default()
+        };
+        let expected = ok!(table.intersect(&definition))
+            .into_iter()
+            .map(|index| urls[index][0].clone())
+            .collect::<BTreeSet<_>>();
+        let mut set = IntSet::<u32>::empty();
+        set.extend(code_points.iter().copied());
+        let tags = feature_tags
+            .iter()
+            .map(|tag| read_fonts::types::Tag::new(&tag.0))
+            .collect();
+        let definition = SubsetDefinition::new(set, FeatureSet::Set(tags), Default::default());
+        let values = ok!(other.intersecting_patches(&definition))
+            .iter()
+            .map(|patch| patch.url().as_str().to_string())
+            .collect::<BTreeSet<_>>();
+        assert_eq!(values, expected, "{code_points:?} {feature_tags:?}");
+    }
+}
 
 #[test]
 fn integers() {

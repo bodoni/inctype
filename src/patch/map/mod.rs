@@ -115,10 +115,12 @@ impl Table {
     pub fn intersect(&self, definition: &Subset) -> Result<Vec<usize>> {
         let mut values = Vec::with_capacity(self.entries.len());
         for (index, entry) in self.entries.iter().enumerate() {
-            // A set of the definition intersects a set of the entry if either is empty or if
-            // they have a member in common.
+            // The specification prescribes that a set of the entry intersects the corresponding
+            // set of the definition if the former is empty or if they have a member in common,
+            // and hence an entry with a set that is not empty does not intersect a definition
+            // with the corresponding set empty.
             let mut intersects = match entry.code_points {
-                Some(ref code_points) if !definition.code_points.is_empty() => {
+                Some(ref code_points) => {
                     let code_points = code_points.values(entry.bias)?;
                     code_points.is_empty()
                         || code_points
@@ -128,15 +130,13 @@ impl Table {
                 _ => true,
             };
             intersects = intersects
-                && (definition.feature_tags.is_empty()
-                    || entry.feature_tags.is_empty()
+                && (entry.feature_tags.is_empty()
                     || entry
                         .feature_tags
                         .iter()
                         .any(|tag| definition.feature_tags.contains(tag)));
             intersects = intersects
-                && (definition.design_space_segments.is_empty()
-                    || entry.design_space_segments.is_empty()
+                && (entry.design_space_segments.is_empty()
                     || definition.intersects_design_space(&entry.design_space_segments));
             if intersects && !entry.child_indices.is_empty() {
                 let mut children = entry.child_indices.iter().map(|child| -> Result<bool> {
