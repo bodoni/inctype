@@ -18,7 +18,7 @@ use crate::font::{Font, GLYPH_TAGS};
 use crate::patch::glyph_keyed::Patches;
 use crate::patch::map::entry;
 use crate::patch::{Format, GlyphKeyed, Map};
-use crate::subset::Subset;
+use crate::subset::{DEFAULT_FEATURE_TAGS, Subset};
 use crate::value::Write;
 use crate::{Result, template, value};
 
@@ -37,6 +37,7 @@ struct Closure {
     mapping: HashMap<u32, GlyphID>,
     variations: HashMap<(u32, u32), GlyphID>,
     gsub: Option<GlyphSubstitution>,
+    feature_tags: BTreeSet<Tag>,
     colr: Option<ColorGlyphs>,
     glyf: Option<GlyphData>,
 }
@@ -82,14 +83,17 @@ pub struct Options {
 /// The initial font covers the base subset definition, and each of the segments is turned into a
 /// patch covering the glyphs needed for that segment in addition to the base. The glyphs needed
 /// for a subset definition are those of its code points, including the variation sequences of
-/// `cmap`, closed over `GSUB`, `COLR`, and composite glyphs. Segments with feature tags or
-/// design-space segments are not supported yet and result in an error.
+/// `cmap`, closed over `GSUB`, `COLR`, and composite glyphs, where only the lookups of the
+/// [default features](crate::subset::DEFAULT_FEATURE_TAGS) and those of the definition are
+/// considered. Segments with feature tags or design-space segments are not supported yet and
+/// result in an error.
 ///
 /// The glyphs needed only when two segments are loaded together, such as a ligature whose
 /// components belong to different segments, are placed either into the patch of one of the two
 /// segments or into a separate patch whose entry requires both segments to match, depending on
 /// their size; see [`Options::pair_threshold`]. The glyphs needed only when three or more segments
-/// are loaded together and those unreachable from any code point are placed in the initial font
+/// are loaded together and those unreachable from any code point, including those reachable only
+/// via other features, are placed in the initial font
 /// so that the fully expanded font is equivalent to the original one. Segments adding no glyphs
 /// are skipped. Entries are given sequential integer identifiers starting from one, with those of
 /// the segments preceding those of the pairs.
@@ -218,13 +222,14 @@ impl Closure {
             mapping: cmap.select()?.mapping::<u32>()?,
             variations,
             gsub: font.take(b"GSUB")?,
+            feature_tags: DEFAULT_FEATURE_TAGS.into_iter().collect(),
             colr: font.take(b"COLR")?,
             glyf,
         })
     }
 
-    // Return the glyphs of the code points, including the variation sequences, closed over GSUB,
-    // COLR, and composite glyphs.
+    // Return the glyphs of the code points, including the variation sequences, closed over GSUB
+    // given the default features and those of the definition, COLR, and composite glyphs.
     fn glyphs(&self, definition: &Subset) -> Result<BTreeSet<GlyphID>> {
         let mut glyph_ids = BTreeSet::from([0]);
         for code_point in definition.code_points.iter() {
@@ -239,10 +244,12 @@ impl Closure {
                 glyph_ids.insert(*glyph_id);
             }
         }
+        let mut feature_tags = self.feature_tags.clone();
+        feature_tags.extend(definition.feature_tags.iter().copied());
         loop {
             let mut next = glyph_ids.clone();
             if let Some(ref table) = self.gsub {
-                next = table.closure(&next);
+                next = table.closure_given(&next, &feature_tags);
             }
             if let Some(ref table) = self.colr {
                 next = table.closure(&next);
