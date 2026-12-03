@@ -41,11 +41,11 @@ The encoder is at an early stage:
 
 - Only glyph-keyed patches are produced, covering `glyf` with `loca`, `gvar`,
   and `CFF`. There is support for neither `CFF2` nor table-keyed patches, and
-  hence all other tables are kept whole in the initial font.
+  hence all other tables are kept whole in the initial font, and segments with
+  design-space segments are not supported; the encoder fails on them.
 - The segments are to be given by the caller; they are not derived from the
   font.
-- Segments with feature tags or design-space segments are not supported; the
-  encoder fails on them.
+- Segments with feature tags are not supported; the encoder fails on them.
 
 ## Contribution
 
