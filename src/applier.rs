@@ -5,17 +5,12 @@
 use std::collections::BTreeMap;
 use std::io::Cursor;
 
-use opentype::postscript::compact1::Index;
-use opentype::tables::GlyphVariations;
 use truetype::Tag;
-use truetype::tables::glyph_data;
-use truetype::tables::{FontHeader, GlyphMapping, MaximumProfile};
 use truetype::tape::Read;
 
-use crate::font::Tables;
+use crate::font::Font;
 use crate::patch::map::entry;
 use crate::patch::{GlyphKeyed, Map};
-use crate::value::Write;
 use crate::{Result, value};
 
 /// Apply glyph-keyed patches to a font.
@@ -24,16 +19,16 @@ use crate::{Result, value};
 /// patches carry the same glyph, the first one wins, as in the client, googlefonts/fontations.
 /// The entries of the patch maps that refer to the patches are marked as ignored.
 pub fn apply(font: &[u8], patches: &[(String, Vec<u8>)]) -> Result<Vec<u8>> {
-    let (version, mut tables) = Tables::read(font)?;
+    let mut font = Font::read(font)?;
     // The specification prescribes converting the flavors used for WOFF2 back.
-    let version = match &version.0 {
-        b"IFTT" => Tag([0, 1, 0, 0]),
-        b"IFTO" => Tag(*b"OTTO"),
-        _ => version,
-    };
+    match &font.version.0 {
+        b"IFTT" => font.version = Tag([0, 1, 0, 0]),
+        b"IFTO" => font.version = Tag(*b"OTTO"),
+        _ => {}
+    }
     let mut maps = vec![];
     for tag in [b"IFT ", b"IFTX"] {
-        if let Some(map) = tables.take::<Map>(tag)? {
+        if let Some(map) = font.take::<Map>(tag)? {
             maps.push((*tag, map));
         }
     }
@@ -73,81 +68,30 @@ pub fn apply(font: &[u8], patches: &[(String, Vec<u8>)]) -> Result<Vec<u8>> {
         }
     }
 
-    let maxp = match tables.take::<MaximumProfile>(b"maxp")? {
-        Some(value) => value,
-        _ => raise!("found no maximum profile"),
-    };
-    let glyph_count = maxp.glyph_count();
-    for (tag, replacements) in replacements.iter() {
+    // The specification requires the offset to the charstrings of CFF to be in IFT, and it is
+    // taken from there regardless of the patch map that a patch belongs to.
+    let cff_offset = maps
+        .iter()
+        .find(|(tag, _)| tag == b"IFT ")
+        .and_then(|(_, map)| map.cff_offset);
+
+    // Replace the glyphs.
+    let glyph_count = font.glyph_count()?;
+    for (tag, replacements) in replacements {
         if replacements
             .keys()
             .any(|glyph_id| *glyph_id as usize >= glyph_count)
         {
             raise!("found a patch for a glyph beyond the maximum profile");
         }
-        let data = match tables.get(&tag.0) {
-            Some(data) => data,
-            _ => raise!("found a patch for a missing table ({tag:?})"),
-        };
-        match &tag.0 {
-            b"glyf" => {
-                let head = match tables.take::<FontHeader>(b"head")? {
-                    Some(value) => value,
-                    _ => raise!("found no font header"),
-                };
-                let loca = match tables.take_given::<GlyphMapping>(b"loca", (&head, &maxp))? {
-                    Some(value) => value,
-                    _ => raise!("found no glyph-to-location mapping"),
-                };
-                let mut glyphs = glyph_data::split(data, &loca)?;
-                for (glyph_id, data) in replacements {
-                    glyphs[*glyph_id as usize] = data;
-                }
-                let (glyf, loca) = glyph_data::join(&head, glyphs)?;
-                tables.set(b"glyf", glyf);
-                tables.set(b"loca", loca.to_bytes()?);
-            }
-            b"gvar" => {
-                let mut table: GlyphVariations = Cursor::new(data).take()?;
-                if table.data.len() != glyph_count {
-                    raise!("found a glyph-variations table inconsistent with the maximum profile");
-                }
-                for (glyph_id, data) in replacements {
-                    table.data[*glyph_id as usize] = data.clone();
-                }
-                tables.set(b"gvar", table.to_bytes()?);
-            }
-            b"CFF " => {
-                // The client, googlefonts/fontations, takes the offset from IFT and not IFTX.
-                let offset = match maps.iter().find(|(tag, _)| tag == b"IFT ") {
-                    Some((_, map)) => match map.cff_offset {
-                        Some(offset) => offset as usize,
-                        _ => raise!("found no offset to the charstrings in the patch map"),
-                    },
-                    _ => raise!("found no IFT table"),
-                };
-                if offset > data.len() {
-                    raise!("found a malformed offset to the charstrings in the patch map");
-                }
-                let mut tape = Cursor::new(data);
-                tape.jump(offset as u64)?;
-                let mut index: Index = tape.take()?;
-                // The charstrings are required to be the last element of the table.
-                if tape.position() as usize != data.len() {
-                    raise!("found data after the charstrings in the CFF table");
-                }
-                if index.data.len() != glyph_count {
-                    raise!("found a CFF table inconsistent with the maximum profile");
-                }
-                for (glyph_id, data) in replacements {
-                    index.data[*glyph_id as usize] = data.clone();
-                }
-                let mut table = data[..offset].to_vec();
-                table.extend(index.to_bytes()?);
-                tables.set(b"CFF ", table);
-            }
-            _ => unreachable!(),
+        if font.get(&tag.0).is_none() {
+            raise!("found a patch for a missing table ({tag:?})");
         }
+        let mut glyphs = font.get_glyphs(&tag.0, cff_offset)?;
+        for (glyph_id, data) in replacements {
+            glyphs[glyph_id as usize] = data;
+        }
+        font.set_glyphs(&tag.0, cff_offset, glyphs)?;
     }
 
     // Mark the entries as ignored.
@@ -164,9 +108,9 @@ pub fn apply(font: &[u8], patches: &[(String, Vec<u8>)]) -> Result<Vec<u8>> {
             }
         }
         if modified {
-            tables.set(tag, value::Write::to_bytes(map)?);
+            font.set(tag, value::Write::to_bytes(map)?);
         }
     }
 
-    tables.write(version)
+    font.write()
 }

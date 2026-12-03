@@ -30,7 +30,7 @@ table! {
     ///
     /// The data are given for each table and, within each table, for each glyph. According to the
     /// specification, only `glyf`, `gvar`, `CFF`, and `CFF2` are patched, and other tables are
-    /// ignored, which is also what the client, googlefonts/fontations, does.
+    /// ignored.
     pub Patches { // GlyphPatches
         glyph_count (u32         ), // glyphCount
         table_count (u8          ), // tableCount
@@ -85,11 +85,11 @@ impl Table {
     /// Decompress the glyph patches.
     pub fn patches(&self) -> Result<Patches> {
         // The specification prescribes failing when the decompressed data are larger than
-        // stated, which is what is done here and in the client, googlefonts/fontations. The
-        // client also fails when anything follows the compressed data, which the specification
-        // prescribes for table-keyed patches but not for glyph-keyed ones.
+        // stated.
         //
-        // TODO: Report the omission, and fail here as well if it is confirmed.
+        // TODO: The client also fails when anything follows the compressed data, which the
+        // specification prescribes for table-keyed patches but not for glyph-keyed ones. Report
+        // the omission, and fail here as well if it is confirmed.
         let mut data = vec![];
         brotli::Decompressor::new(&*self.stream, 4096)
             .take(self.max_uncompressed_size as u64 + 1)
@@ -162,7 +162,7 @@ impl crate::walue::Read<'static> for Patches {
             .collect::<Result<Vec<_>>>()?;
         let tags: Vec<Tag> = tape.take_given(table_count as usize)?;
         // The specification prescribes the identifiers and the tags to be sorted and unique and
-        // the offsets to be sorted, and the client, googlefonts/fontations, fails otherwise.
+        // the offsets to be sorted.
         if glyph_ids.windows(2).any(|pair| pair[0] >= pair[1])
             || tags.windows(2).any(|pair| pair[0] >= pair[1])
         {
@@ -217,7 +217,7 @@ impl crate::walue::Write<'static> for Patches {
         if self.data.len() as u64 != glyph_count as u64 * table_count as u64 {
             raise!("found a malformed glyph-keyed patch");
         }
-        // What is produced is required to be readable by the client, googlefonts/fontations.
+        // The specification prescribes the identifiers and the tags to be sorted and unique.
         if self.glyph_ids.windows(2).any(|pair| pair[0] >= pair[1])
             || self.tags.windows(2).any(|pair| pair[0] >= pair[1])
         {

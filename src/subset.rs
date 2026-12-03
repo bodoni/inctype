@@ -37,7 +37,6 @@ impl Subset {
             .extend(other.design_space_segments.iter().copied());
     }
 
-    /// Check if the design-space segments intersect those of another definition.
     pub(crate) fn intersects_design_space(&self, other: &[segment::Record]) -> bool {
         self.design_space_segments.iter().any(|one| {
             other.iter().any(|another| {

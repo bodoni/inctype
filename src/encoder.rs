@@ -5,16 +5,15 @@
 use std::collections::BTreeSet;
 use std::io::Cursor;
 
-use opentype::postscript::compact1::{FontSet, Index, Number, Operator};
-use opentype::tables::{ColorGlyphs, GlyphSubstitution, GlyphVariations};
+use opentype::postscript::compact1::{FontSet, Number, Operator};
+use opentype::tables::{ColorGlyphs, GlyphSubstitution};
 use truetype::tables::character_mapping::encoding;
-use truetype::tables::glyph_data;
 use truetype::tables::{CharacterMapping, FontHeader, GlyphData, GlyphMapping, MaximumProfile};
 use truetype::tape::Read;
 use truetype::{GlyphID, Tag, u24};
 
 use crate::bit_set;
-use crate::font::Tables;
+use crate::font::{Font, GLYPH_TAGS};
 use crate::patch::glyph_keyed::Patches;
 use crate::patch::map::entry;
 use crate::patch::{Format, GlyphKeyed, Map};
@@ -49,17 +48,17 @@ pub fn encode(
     template: &template::Record,
     compatibility_id: [u32; 4],
 ) -> Result<Encoding> {
-    let (version, mut tables) = Tables::read(font)?;
-    let head = match tables.take::<FontHeader>(b"head")? {
+    let mut font = Font::read(font)?;
+    let head = match font.take::<FontHeader>(b"head")? {
         Some(value) => value,
         _ => raise!("found no font header"),
     };
-    let maxp = match tables.take::<MaximumProfile>(b"maxp")? {
+    let maxp = match font.take::<MaximumProfile>(b"maxp")? {
         Some(value) => value,
         _ => raise!("found no maximum profile"),
     };
     let glyph_count = maxp.glyph_count();
-    let cmap = match tables.take::<CharacterMapping>(b"cmap")? {
+    let cmap = match font.take::<CharacterMapping>(b"cmap")? {
         Some(value) => value,
         _ => raise!("found no character-to-glyph mapping"),
     };
@@ -72,13 +71,13 @@ pub fn encode(
             _ => None,
         })
         .unwrap_or_default();
-    let loca = tables.take_given::<GlyphMapping>(b"loca", (&head, &maxp))?;
+    let loca = font.take_given::<GlyphMapping>(b"loca", (&head, &maxp))?;
     let glyf = match loca {
-        Some(ref loca) => tables.take_given::<GlyphData>(b"glyf", loca)?,
+        Some(ref loca) => font.take_given::<GlyphData>(b"glyf", loca)?,
         _ => None,
     };
-    let gsub = tables.take::<GlyphSubstitution>(b"GSUB")?;
-    let colr = tables.take::<ColorGlyphs>(b"COLR")?;
+    let gsub = font.take::<GlyphSubstitution>(b"GSUB")?;
+    let colr = font.take::<ColorGlyphs>(b"COLR")?;
 
     // Compute the glyphs of each subset definition.
     let glyphs = |definition: &Subset| -> Result<BTreeSet<GlyphID>> {
@@ -134,43 +133,23 @@ pub fn encode(
     }
     initial.extend((0..glyph_count as GlyphID).filter(|glyph_id| !assigned.contains(glyph_id)));
 
-    // Collect the data of the glyphs.
-    let mut sources = Vec::<(Tag, Vec<Vec<u8>>)>::new();
+    // Collect the data of the glyphs, after placing the charstrings at the end of the CFF table.
     let mut cff_offset = None;
-    if let Some(data) = tables.get(b"CFF ") {
+    if let Some(data) = font.get(b"CFF ") {
         let set: FontSet = Cursor::new(data).take()?;
         let data = set.to_bytes()?;
         let operations = FontSet::operations(&mut Cursor::new(&data))?;
-        let offset = match operations[0].get(Operator::CharStrings) {
-            Some([Number::Integer(offset)]) => *offset as u32,
+        match operations[0].get(Operator::CharStrings) {
+            Some([Number::Integer(offset)]) => cff_offset = Some(*offset as u32),
             _ => raise!("found no offset to the charstrings in the CFF table"),
-        };
-        let mut tape = Cursor::new(&data);
-        tape.jump(offset as u64)?;
-        let index: Index = tape.take()?;
-        if index.data.len() != glyph_count {
-            raise!("found a CFF table inconsistent with the maximum profile");
         }
-        cff_offset = Some(offset);
-        tables.set(b"CFF ", data);
-        sources.push((Tag(*b"CFF "), index.data));
+        font.set(b"CFF ", data);
     }
-    if let (Some(loca), Some(data)) = (loca.as_ref(), tables.get(b"glyf")) {
-        let glyphs = glyph_data::split(data, loca)?;
-        if glyphs.len() != glyph_count {
-            raise!("found a glyph-to-location mapping inconsistent with the maximum profile");
+    let mut sources = vec![];
+    for tag in GLYPH_TAGS {
+        if font.get(tag).is_some() {
+            sources.push((Tag(*tag), font.get_glyphs(tag, cff_offset)?));
         }
-        sources.push((
-            Tag(*b"glyf"),
-            glyphs.into_iter().map(<[u8]>::to_vec).collect(),
-        ));
-    }
-    if let Some(data) = tables.get(b"gvar") {
-        let table: GlyphVariations = Cursor::new(data).take()?;
-        if table.data.len() != glyph_count {
-            raise!("found a glyph-variations table inconsistent with the maximum profile");
-        }
-        sources.push((Tag(*b"gvar"), table.data));
     }
 
     // Create the patches and the entries.
@@ -224,47 +203,21 @@ pub fn encode(
     }
 
     // Strip the glyphs from the initial font.
-    for (tag, source) in sources.iter() {
-        let stripped = |glyph_id: usize, empty: &[u8]| -> Vec<u8> {
-            if initial.contains(&(glyph_id as GlyphID)) {
-                source[glyph_id].clone()
-            } else {
-                empty.to_vec()
-            }
-        };
-        match &tag.0 {
-            b"CFF " => {
-                let data = tables.get(b"CFF ").unwrap();
-                let offset = cff_offset.unwrap() as usize;
-                let mut table = data[..offset].to_vec();
-                let mut tape = Cursor::new(data);
-                tape.jump(offset as u64)?;
-                let mut index: Index = tape.take()?;
-                // A stripped charstring consists of `endchar` only.
-                index.data = (0..glyph_count)
-                    .map(|glyph_id| stripped(glyph_id, &[0x0e]))
-                    .collect();
-                table.extend(index.to_bytes()?);
-                tables.set(b"CFF ", table);
-            }
-            b"glyf" => {
-                let (glyf, loca) = glyph_data::join(
-                    &head,
-                    (0..glyph_count).map(|glyph_id| stripped(glyph_id, &[])),
-                )?;
-                tables.set(b"glyf", glyf);
-                tables.set(b"loca", loca.to_bytes()?);
-            }
-            b"gvar" => {
-                let mut table: GlyphVariations =
-                    Cursor::new(tables.get(b"gvar").unwrap()).take()?;
-                table.data = (0..glyph_count)
-                    .map(|glyph_id| stripped(glyph_id, &[]))
-                    .collect();
-                tables.set(b"gvar", table.to_bytes()?);
-            }
-            _ => unreachable!(),
-        }
+    for (tag, source) in sources {
+        // A stripped charstring consists of `endchar` only.
+        let empty: &[u8] = if tag.0 == *b"CFF " { &[0x0e] } else { &[] };
+        let glyphs = source
+            .into_iter()
+            .enumerate()
+            .map(|(glyph_id, data)| {
+                if initial.contains(&(glyph_id as GlyphID)) {
+                    data
+                } else {
+                    empty.to_vec()
+                }
+            })
+            .collect();
+        font.set_glyphs(&tag.0, cff_offset, glyphs)?;
     }
 
     // Add the patch map, placing it first so that it can be read before the rest.
@@ -278,12 +231,11 @@ pub fn encode(
         entries,
         ..Default::default()
     };
-    tables
-        .0
+    font.tables
         .insert(0, (Tag(*b"IFT "), value::Write::to_bytes(&map)?));
 
     Ok(Encoding {
-        font: tables.write(version)?,
+        font: font.write()?,
         patches,
     })
 }

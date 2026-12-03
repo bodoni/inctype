@@ -1,37 +1,49 @@
 use std::io::Cursor;
 
-use opentype::Font;
+use opentype::postscript::compact1::Index;
+use opentype::tables::GlyphVariations;
 use truetype::Tag;
+use truetype::tables::glyph_data;
+use truetype::tables::{FontHeader, GlyphMapping, MaximumProfile};
 use truetype::tape::Read;
 
 use crate::Result;
+use crate::value::Write;
 
-/// The tables of a font in the order of appearance, with their original data.
-pub struct Tables(pub Vec<(Tag, Vec<u8>)>);
+// The tables whose glyph data glyph-keyed patches replace, in the order of their tags, which is
+// the order required in patches.
+pub const GLYPH_TAGS: [&[u8; 4]; 3] = [b"CFF ", b"glyf", b"gvar"];
 
-impl Tables {
-    /// Read the tables.
-    pub fn read(data: &[u8]) -> Result<(Tag, Self)> {
+// A font given by its version and its tables in the order of appearance, with their original
+// data.
+pub struct Font {
+    pub version: Tag,
+    pub tables: Vec<(Tag, Vec<u8>)>,
+}
+
+impl Font {
+    pub fn read(data: &[u8]) -> Result<Self> {
         let mut tape = Cursor::new(data);
-        let font = Font::read(&mut tape)?;
+        let font = opentype::Font::read(&mut tape)?;
         let mut tables = Vec::with_capacity(font.offsets.records.len());
         for record in font.offsets.records.iter() {
             tape.jump(record.offset as u64)?;
             tables.push((record.tag, tape.take_bytes(record.size as usize)?));
         }
-        Ok((Tag::from(font.offsets.header.version), Self(tables)))
+        Ok(Self {
+            version: Tag::from(font.offsets.header.version),
+            tables,
+        })
     }
 
-    /// Return the data of a table.
     #[inline]
     pub fn get(&self, tag: &[u8; 4]) -> Option<&[u8]> {
-        self.0
+        self.tables
             .iter()
             .find(|(other, _)| other == tag)
             .map(|(_, data)| data.as_slice())
     }
 
-    /// Parse a table.
     #[inline]
     pub fn take<T: crate::value::Read>(&self, tag: &[u8; 4]) -> Result<Option<T>> {
         self.get(tag)
@@ -39,7 +51,6 @@ impl Tables {
             .transpose()
     }
 
-    /// Parse a table given a parameter.
     #[inline]
     pub fn take_given<'l, T: crate::walue::Read<'l>>(
         &self,
@@ -51,22 +62,130 @@ impl Tables {
             .transpose()
     }
 
-    /// Replace the data of a table.
     pub fn set(&mut self, tag: &[u8; 4], data: Vec<u8>) {
-        match self.0.iter_mut().find(|(other, _)| other == tag) {
+        match self.tables.iter_mut().find(|(other, _)| other == tag) {
             Some((_, value)) => *value = data,
-            _ => self.0.push((Tag(*tag), data)),
+            _ => self.tables.push((Tag(*tag), data)),
         }
     }
 
-    /// Write the tables as a font.
-    pub fn write(&self, version: Tag) -> Result<Vec<u8>> {
+    pub fn write(&self) -> Result<Vec<u8>> {
         let mut tape = Cursor::new(vec![]);
         truetype::write(
             &mut tape,
-            version,
-            self.0.iter().map(|(tag, data)| (*tag, data)),
+            self.version,
+            self.tables.iter().map(|(tag, data)| (*tag, data)),
         )?;
         Ok(tape.into_inner())
     }
+
+    pub fn glyph_count(&self) -> Result<usize> {
+        match self.take::<MaximumProfile>(b"maxp")? {
+            Some(value) => Ok(value.glyph_count()),
+            _ => raise!("found no maximum profile"),
+        }
+    }
+
+    // For CFF, the charstrings are expected to start at the given offset and to be the last
+    // element of the table.
+    pub fn get_glyphs(&self, tag: &[u8; 4], cff_offset: Option<u32>) -> Result<Vec<Vec<u8>>> {
+        let data = self.require(tag)?;
+        let glyphs = match tag {
+            b"CFF " => charstrings(data, cff_offset)?.1.data,
+            b"glyf" => {
+                let head = self.font_header()?;
+                let maxp = match self.take::<MaximumProfile>(b"maxp")? {
+                    Some(value) => value,
+                    _ => raise!("found no maximum profile"),
+                };
+                let loca = match self.take_given::<GlyphMapping>(b"loca", (&head, &maxp))? {
+                    Some(value) => value,
+                    _ => raise!("found no glyph-to-location mapping"),
+                };
+                glyph_data::split(data, &loca)?
+                    .into_iter()
+                    .map(<[u8]>::to_vec)
+                    .collect()
+            }
+            b"gvar" => Cursor::new(data).take::<GlyphVariations>()?.data,
+            _ => raise!("found a table without glyph data ({:?})", Tag(*tag)),
+        };
+        if glyphs.len() != self.glyph_count()? {
+            raise!(
+                "found a table inconsistent with the maximum profile ({:?})",
+                Tag(*tag),
+            );
+        }
+        Ok(glyphs)
+    }
+
+    // The requirements are the same as for get_glyphs. For glyf, loca is replaced as well,
+    // keeping its format.
+    pub fn set_glyphs(
+        &mut self,
+        tag: &[u8; 4],
+        cff_offset: Option<u32>,
+        glyphs: Vec<Vec<u8>>,
+    ) -> Result<()> {
+        if glyphs.len() != self.glyph_count()? {
+            raise!(
+                "found glyph data inconsistent with the maximum profile ({:?})",
+                Tag(*tag),
+            );
+        }
+        match tag {
+            b"CFF " => {
+                let data = self.require(tag)?;
+                let (offset, mut index) = charstrings(data, cff_offset)?;
+                index.data = glyphs;
+                let mut table = data[..offset].to_vec();
+                table.extend(index.to_bytes()?);
+                self.set(tag, table);
+            }
+            b"glyf" => {
+                let (glyf, loca) = glyph_data::join(&self.font_header()?, glyphs)?;
+                self.set(b"glyf", glyf);
+                self.set(b"loca", loca.to_bytes()?);
+            }
+            b"gvar" => {
+                let mut table = Cursor::new(self.require(tag)?).take::<GlyphVariations>()?;
+                table.data = glyphs;
+                self.set(tag, table.to_bytes()?);
+            }
+            _ => raise!("found a table without glyph data ({:?})", Tag(*tag)),
+        }
+        Ok(())
+    }
+
+    fn font_header(&self) -> Result<FontHeader> {
+        match self.take::<FontHeader>(b"head")? {
+            Some(value) => Ok(value),
+            _ => raise!("found no font header"),
+        }
+    }
+
+    fn require(&self, tag: &[u8; 4]) -> Result<&[u8]> {
+        match self.get(tag) {
+            Some(data) => Ok(data),
+            _ => raise!("found no table ({:?})", Tag(*tag)),
+        }
+    }
+}
+
+fn charstrings(data: &[u8], offset: Option<u32>) -> Result<(usize, Index)> {
+    let offset = match offset {
+        Some(offset) => offset as usize,
+        _ => raise!("found no offset to the charstrings of the CFF table"),
+    };
+    if offset > data.len() {
+        raise!("found a malformed offset to the charstrings of the CFF table");
+    }
+    let mut tape = Cursor::new(data);
+    tape.jump(offset as u64)?;
+    let index = tape.take::<Index>()?;
+    // The charstrings are required to be the last element of the table.
+    if tape.position() as usize != data.len() {
+        raise!("found data after the charstrings in the CFF table");
+    }
+    Ok((offset, index))
 }

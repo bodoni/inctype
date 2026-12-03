@@ -75,16 +75,13 @@ impl Table {
                 values.push(inner);
             }
         } else {
-            // The specification prescribes rounding the half of the delta down. The reference
-            // implementations, w3c/ift-encoder and googlefonts/fontations, round toward zero
-            // instead, which gives an identifier larger by one when the delta is negative and is
-            // followed by another delta. The latter is followed here, deviating from the
-            // specification, since what is produced is required to be readable by
-            // googlefonts/fontations.
-            //
-            // TODO: Report the discrepancy, and follow whichever way it is resolved. Until then,
-            // do not produce negative deltas followed by other deltas when encoding, so that the
-            // outcome is the same either way.
+            // TODO: The specification prescribes rounding the half of the delta down, whereas
+            // w3c/ift-encoder and googlefonts/fontations round toward zero, which gives an
+            // identifier larger by one when the delta is negative and is followed by another
+            // delta. The latter is followed here, since what is produced is required to be
+            // readable by googlefonts/fontations. Report the discrepancy, and follow whichever
+            // way it is resolved. Until then, do not produce negative deltas followed by other
+            // deltas when encoding, so that the outcome is the same either way.
             let mut last: i64 = 0;
             let mut next = |delta: i64| -> Result<entry::ID> {
                 match u32::try_from(last + 1 + delta / 2) {
