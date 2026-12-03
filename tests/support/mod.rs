@@ -15,6 +15,7 @@ macro_rules! ok(($result:expr) => ($result.unwrap()));
 #[derive(Clone, Copy)]
 pub enum Fixture {
     Gingham,
+    HindMysuru,
     KalniaGlaze,
     SourceSerifPro,
 }
@@ -23,6 +24,7 @@ impl Fixture {
     pub fn path(&self) -> std::path::PathBuf {
         let file_name = match *self {
             Fixture::Gingham => "Gingham.ttf",
+            Fixture::HindMysuru => "HindMysuru-Regular.ttf",
             Fixture::KalniaGlaze => "KalniaGlaze[wdth,wght].ttf",
             Fixture::SourceSerifPro => "SourceSerifPro-Regular.otf",
         };
@@ -36,7 +38,7 @@ impl Fixture {
     }
 }
 
-/// Read a patch map using the client by placing it in a font.
+// Read a patch map using the client by placing it in a font.
 pub fn read(table: &Map) -> OtherPatchMap {
     let mut tape = Cursor::new(vec![]);
     ok!(truetype::write(
@@ -51,11 +53,16 @@ pub fn read(table: &Map) -> OtherPatchMap {
     ok!(OtherPatchMap::new(&ok!(FontRef::new(&data))))
 }
 
-/// Select the URLs of the entries matching a code point using the client.
+// Select the URLs of the entries matching a code point using the client.
 pub fn select(table: &OtherPatchMap, code_point: u32) -> Vec<String> {
-    let mut code_points = IntSet::<u32>::empty();
-    code_points.insert(code_point);
-    let patches = ok!(table.intersecting_patches(&SubsetDefinition::codepoints(code_points)));
+    select_code_points(table, &[code_point])
+}
+
+// Select the URLs of the entries matching code points using the client.
+pub fn select_code_points(table: &OtherPatchMap, code_points: &[u32]) -> Vec<String> {
+    let mut set = IntSet::<u32>::empty();
+    set.extend(code_points.iter().copied());
+    let patches = ok!(table.intersecting_patches(&SubsetDefinition::codepoints(set)));
     patches
         .iter()
         .map(|patch| patch.url().as_str().to_string())

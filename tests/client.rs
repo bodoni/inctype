@@ -1,5 +1,5 @@
-//! Whatever is produced is required to be readable by the client implementation in
-//! googlefonts/fontations, which is what is checked here.
+// Whatever is produced is required to be readable by the client implementation in
+// googlefonts/fontations, which is what is checked here.
 
 #[macro_use]
 mod support;

@@ -46,9 +46,9 @@ The encoder is at an early stage:
   font.
 - Segments with feature tags or design-space segments are not supported; the
   encoder fails on them.
-- The glyphs needed only when several segments are loaded together, such as a
-  ligature whose components belong to different segments, are placed in the
-  initial font.
+- The glyphs needed only when three or more segments are loaded together, such
+  as a ligature whose components belong to three different segments, are placed
+  in the initial font. Those needed by pairs of segments are handled.
 
 ## Contribution
 

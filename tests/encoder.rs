@@ -19,10 +19,108 @@ use truetype::tables::{CharacterMapping, FontHeader, GlyphMapping, MaximumProfil
 
 use crate::support::Fixture;
 
+// The glyphs of a font as stored in the tables that glyph-keyed patches apply to.
+#[derive(Debug, Default, Eq, PartialEq)]
+struct Glyphs {
+    glyf: Vec<Vec<u8>>,
+    gvar: Vec<Vec<u8>>,
+    cff: Option<Vec<Vec<u8>>>,
+}
+
+#[test]
+fn conjuncts() {
+    let data = Fixture::HindMysuru.data();
+    let (base, segments) = segment(&data, 20);
+    let options = Options {
+        pair_threshold: 0,
+        ..Default::default()
+    };
+    let encoding = ok!(encode(&data, &base, &segments, &options));
+    let map: Map = ok!(Cursor::new(table(&encoding.font, b"IFT ")).take());
+
+    // The conjuncts formed by the consonants and the virama, which belong to different segments,
+    // are placed into separate patches.
+    let pairs = map
+        .entries
+        .iter()
+        .enumerate()
+        .filter(|(_, entry)| entry.is_conjunctive())
+        .collect::<Vec<_>>();
+    assert!(!pairs.is_empty());
+    for (index, entry) in pairs {
+        let children = entry
+            .child_indices
+            .iter()
+            .map(|child| u32::from(*child) as usize)
+            .collect::<Vec<_>>();
+        let mut definition = Subset::default();
+        for child in children.iter() {
+            let child = &map.entries[*child];
+            let code_points = ok!(ok!(child.code_points.as_ref().ok_or(())).values(child.bias));
+            definition.extend(&Subset::from_code_points(code_points));
+        }
+        let mut expected = children.clone();
+        expected.push(index);
+        assert_eq!(ok!(map.intersect(&definition)), expected);
+
+        // The separate patch contributes glyphs that the segments do not.
+        let patches = children
+            .iter()
+            .map(|child| encoding.patches[*child].clone())
+            .collect::<Vec<_>>();
+        let without = Glyphs::read(&ok!(apply(&encoding.font, &patches)));
+        let mut patches = patches;
+        patches.push(encoding.patches[index].clone());
+        let with = Glyphs::read(&ok!(apply(&encoding.font, &patches)));
+        assert_ne!(without, with);
+    }
+}
+
+#[test]
+fn pairs() {
+    let data = Fixture::SourceSerifPro.data();
+    let base = Subset::from_code_points([0x20]);
+    let segments = [
+        Subset::from_code_points([u32::from('f')]),
+        Subset::from_code_points([u32::from('i')]),
+    ];
+    let both = Subset::from_code_points([u32::from('f'), u32::from('i')]);
+    let original = Glyphs::read(&data);
+
+    // The ligature is placed into a separate patch whose entry requires both segments.
+    let options = Options {
+        pair_threshold: 0,
+        ..Default::default()
+    };
+    let encoding = ok!(encode(&data, &base, &segments, &options));
+    assert_eq!(encoding.patches.len(), 3);
+    let map: Map = ok!(Cursor::new(table(&encoding.font, b"IFT ")).take());
+    assert!(map.entries[2].is_conjunctive());
+    assert_eq!(ok!(map.intersect(&segments[0])), [0]);
+    assert_eq!(ok!(map.intersect(&segments[1])), [1]);
+    assert_eq!(ok!(map.intersect(&both)), [0, 1, 2]);
+    let font = ok!(apply(&encoding.font, &encoding.patches[..2]));
+    assert_ne!(Glyphs::read(&font), original);
+    let font = ok!(apply(&encoding.font, &encoding.patches));
+    assert_eq!(Glyphs::read(&font), original);
+
+    // The separate patch is still selected after one of the segments has been loaded.
+    let font = ok!(apply(&encoding.font, &encoding.patches[..1]));
+    let map: Map = ok!(Cursor::new(table(&font, b"IFT ")).take());
+    assert_eq!(ok!(map.intersect(&both)), [1, 2]);
+
+    // The ligature is placed into the patch of one of the segments.
+    let encoding = ok!(encode(&data, &base, &segments, &Options::default()));
+    assert_eq!(encoding.patches.len(), 2);
+    let font = ok!(apply(&encoding.font, &encoding.patches));
+    assert_eq!(Glyphs::read(&font), original);
+}
+
 #[test]
 fn round_trip() {
     for fixture in [
         Fixture::Gingham,
+        Fixture::HindMysuru,
         Fixture::KalniaGlaze,
         Fixture::SourceSerifPro,
     ] {
@@ -116,14 +214,6 @@ fn segments() {
     }
 }
 
-/// The glyphs of a font as stored in the tables that glyph-keyed patches apply to.
-#[derive(Debug, Default, Eq, PartialEq)]
-struct Glyphs {
-    glyf: Vec<Vec<u8>>,
-    gvar: Vec<Vec<u8>>,
-    cff: Option<Vec<Vec<u8>>>,
-}
-
 impl Glyphs {
     fn read(data: &[u8]) -> Self {
         let mut glyphs = Self::default();
@@ -148,7 +238,16 @@ impl Glyphs {
     }
 }
 
-/// Split the code points of a font into a base and segments of a given size.
+fn get<'l>(data: &'l [u8], tag: &[u8; 4]) -> Option<&'l [u8]> {
+    let font = ok!(Font::read(&mut Cursor::new(data)));
+    font.offsets
+        .records
+        .iter()
+        .find(|record| record.tag == Tag(*tag))
+        .map(|record| &data[record.offset as usize..(record.offset + record.size) as usize])
+}
+
+// Split the code points of a font into a base and segments of a given size.
 fn segment(data: &[u8], size: usize) -> (Subset, Vec<Subset>) {
     let cmap: CharacterMapping = ok!(Cursor::new(table(data, b"cmap")).take());
     let code_points = ok!(ok!(cmap.select()).mapping::<u32>())
@@ -163,15 +262,6 @@ fn segment(data: &[u8], size: usize) -> (Subset, Vec<Subset>) {
             .map(|chunk| Subset::from_code_points(chunk.iter().copied()))
             .collect(),
     )
-}
-
-fn get<'l>(data: &'l [u8], tag: &[u8; 4]) -> Option<&'l [u8]> {
-    let font = ok!(Font::read(&mut Cursor::new(data)));
-    font.offsets
-        .records
-        .iter()
-        .find(|record| record.tag == Tag(*tag))
-        .map(|record| &data[record.offset as usize..(record.offset + record.size) as usize])
 }
 
 fn table<'l>(data: &'l [u8], tag: &[u8; 4]) -> &'l [u8] {

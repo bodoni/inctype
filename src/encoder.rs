@@ -41,17 +41,21 @@ struct Closure {
     glyf: Option<GlyphData>,
 }
 
-// The glyphs of the initial font and those of each segment in addition to the base. The glyphs
-// needed by none of the segments on their own are placed in the initial font.
+// The glyphs of the initial font, those of each segment in addition to the base, and those
+// needed only when two segments, given by their indices, are loaded together. The glyphs needed
+// by none of these are placed in the initial font.
 struct Partition<'l> {
     initial: BTreeSet<GlyphID>,
     segments: Vec<(&'l Subset, BTreeSet<GlyphID>)>,
+    pairs: Vec<(usize, usize, BTreeSet<GlyphID>)>,
 }
 
 /// Options of the encoder.
 ///
 /// The default ones address each patch by its identifier followed by `.ifgk`, derive the
-/// compatibility identifier from the input, and compress at the highest quality.
+/// compatibility identifier from the input, place the glyphs needed only when two segments are
+/// loaded together into a separate patch when they take at least 1024 bytes, and compress at the
+/// highest quality.
 #[derive(Clone, Debug)]
 pub struct Options {
     /// The template of the URLs of the patches.
@@ -61,6 +65,13 @@ pub struct Options {
     /// When not given, it is derived from a hash of the font, the subset definitions, and the
     /// other options so that different encodings are unlikely to share it.
     pub compatibility_id: Option<[u32; 4]>,
+    /// The size in bytes of the glyphs needed only when two segments are loaded together starting
+    /// from which they are placed in a separate patch.
+    ///
+    /// Such a patch is loaded only when both segments are. Below the threshold, the glyphs are
+    /// placed in the patch of one of the two segments instead, which saves a request at the cost
+    /// of loading the glyphs with that segment even when the other one is not needed.
+    pub pair_threshold: usize,
     /// The quality of compression of the patches, ranging from 0, which is the fastest, to 11,
     /// which gives the smallest patches.
     pub quality: u32,
@@ -72,11 +83,16 @@ pub struct Options {
 /// patch covering the glyphs needed for that segment in addition to the base. The glyphs needed
 /// for a subset definition are those of its code points, including the variation sequences of
 /// `cmap`, closed over `GSUB`, `COLR`, and composite glyphs. Segments with feature tags or
-/// design-space segments are not supported yet and result in an error. The glyphs needed by none
-/// of the segments on their own, which are those needed only when several segments are loaded
-/// together and those unreachable from any code point, are placed in the initial font so that the
-/// fully expanded font is equivalent to the original one. Segments adding no glyphs are skipped.
-/// Entries are given sequential integer identifiers starting from one.
+/// design-space segments are not supported yet and result in an error.
+///
+/// The glyphs needed only when two segments are loaded together, such as a ligature whose
+/// components belong to different segments, are placed either into the patch of one of the two
+/// segments or into a separate patch whose entry requires both segments to match, depending on
+/// their size; see [`Options::pair_threshold`]. The glyphs needed only when three or more segments
+/// are loaded together and those unreachable from any code point are placed in the initial font
+/// so that the fully expanded font is equivalent to the original one. Segments adding no glyphs
+/// are skipped. Entries are given sequential integer identifiers starting from one, with those of
+/// the segments preceding those of the pairs.
 pub fn encode(
     font: &[u8],
     base: &Subset,
@@ -96,7 +112,7 @@ pub fn encode(
     };
     let mut font = Font::read(font)?;
     let closure = Closure::read(&font)?;
-    let partition = closure.partition(base, segments)?;
+    let mut partition = closure.partition(base, segments)?;
 
     // Collect the data of the glyphs, after placing the charstrings at the end of the CFF table.
     let cff_offset = normalize_cff(&mut font)?;
@@ -107,17 +123,32 @@ pub fn encode(
         }
     }
 
+    let pairs = merge_pairs(&mut partition, &sources, options.pair_threshold);
+
     // Create the patches and the entries, skipping the segments adding no glyphs.
     let mut patches = vec![];
     let mut entries = vec![];
+    let mut indices = Vec::with_capacity(partition.segments.len());
     for (segment, glyph_ids) in partition.segments {
         if glyph_ids.is_empty() {
+            indices.push(None);
             continue;
         }
         let id = entry::ID::Integer(entries.len() as u32 + 1);
         let patch = create_patch(&sources, glyph_ids, compatibility_id, options.quality)?;
         patches.push((options.template.expand(&id), patch));
+        indices.push(Some(entries.len()));
         entries.push(create_entry(segment)?);
+    }
+    for (first, second, glyph_ids) in pairs {
+        let children = match (indices[first], indices[second]) {
+            (Some(first), Some(second)) => [first, second],
+            _ => raise!("found a pair of segments without patches"),
+        };
+        let id = entry::ID::Integer(entries.len() as u32 + 1);
+        let patch = create_patch(&sources, glyph_ids, compatibility_id, options.quality)?;
+        patches.push((options.template.expand(&id), patch));
+        entries.push(create_conjunctive_entry(&children)?);
     }
 
     strip(&mut font, sources, &partition.initial, cff_offset)?;
@@ -150,6 +181,7 @@ impl Default for Options {
                 template::Operation::Literal(".ifgk".into()),
             ]),
             compatibility_id: None,
+            pair_threshold: 1024,
             quality: 11,
         }
     }
@@ -247,14 +279,57 @@ impl Closure {
             assigned.extend(glyph_ids.iter().copied());
             partition.push((segment, glyph_ids));
         }
+        // The segments adding no glyphs cannot add any together with another segment either,
+        // since their code points lead to glyphs already in the initial font.
+        let mut pairs = vec![];
+        for first in 0..segments.len() {
+            if partition[first].1.is_empty() {
+                continue;
+            }
+            for second in (first + 1)..segments.len() {
+                if partition[second].1.is_empty() {
+                    continue;
+                }
+                let mut definition = base.clone();
+                definition.extend(&segments[first]);
+                definition.extend(&segments[second]);
+                let glyph_ids = self
+                    .glyphs(&definition)?
+                    .into_iter()
+                    .filter(|glyph_id| {
+                        !initial.contains(glyph_id)
+                            && !partition[first].1.contains(glyph_id)
+                            && !partition[second].1.contains(glyph_id)
+                    })
+                    .collect::<BTreeSet<_>>();
+                if !glyph_ids.is_empty() {
+                    assigned.extend(glyph_ids.iter().copied());
+                    pairs.push((first, second, glyph_ids));
+                }
+            }
+        }
         initial.extend(
             (0..self.glyph_count as GlyphID).filter(|glyph_id| !assigned.contains(glyph_id)),
         );
         Ok(Partition {
             initial,
             segments: partition,
+            pairs,
         })
     }
+}
+
+fn create_conjunctive_entry(children: &[usize]) -> Result<entry::Record> {
+    let mut entry = entry::Record::default();
+    entry.flags.set_children();
+    entry.set_conjunctive();
+    for child in children {
+        match u32::try_from(*child) {
+            Ok(value) if value <= 0xFFFFFF => entry.child_indices.push(u24(value)),
+            _ => raise!("found too many entries in the patch map"),
+        }
+    }
+    Ok(entry)
 }
 
 fn create_entry(segment: &Subset) -> Result<entry::Record> {
@@ -312,6 +387,7 @@ fn derive_compatibility_id(
             definition.code_points.hash(&mut hasher);
         }
         options.template.to_bytes().ok().hash(&mut hasher);
+        options.pair_threshold.hash(&mut hasher);
         options.quality.hash(&mut hasher);
         *value = hasher.finish();
     }
@@ -321,6 +397,38 @@ fn derive_compatibility_id(
         (values[1] >> 32) as u32,
         values[1] as u32,
     ]
+}
+
+// Place the glyphs of each pair taking less than the threshold into the patch of the segment with
+// fewer glyphs, which suffices since the glyphs are needed only when both segments are loaded, and
+// return the other pairs.
+fn merge_pairs(
+    partition: &mut Partition,
+    sources: &[(Tag, Vec<Vec<u8>>)],
+    threshold: usize,
+) -> Vec<(usize, usize, BTreeSet<GlyphID>)> {
+    let mut pairs = vec![];
+    for (first, second, glyph_ids) in std::mem::take(&mut partition.pairs) {
+        let size = glyph_ids
+            .iter()
+            .flat_map(|glyph_id| {
+                sources
+                    .iter()
+                    .map(|(_, source)| source[*glyph_id as usize].len())
+            })
+            .sum::<usize>();
+        if size >= threshold {
+            pairs.push((first, second, glyph_ids));
+            continue;
+        }
+        let index = if partition.segments[first].1.len() <= partition.segments[second].1.len() {
+            first
+        } else {
+            second
+        };
+        partition.segments[index].1.extend(glyph_ids);
+    }
+    pairs
 }
 
 // Rewrite the CFF table, if any, so that the charstrings come last, and return the offset to

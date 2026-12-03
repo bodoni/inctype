@@ -59,6 +59,12 @@ impl Record {
     pub fn is_conjunctive(&self) -> bool {
         self.child_mode_and_count & 0b1000_0000 > 0
     }
+
+    /// Require all the children to match.
+    #[inline]
+    pub fn set_conjunctive(&mut self) {
+        self.child_mode_and_count |= 0b1000_0000;
+    }
 }
 
 impl crate::walue::Read<'static> for Record {
@@ -176,6 +182,12 @@ impl Flags {
             0b0011_0000 => 3,
             _ => 0,
         }
+    }
+
+    /// Mark the presence of children.
+    #[inline]
+    pub fn set_children(&mut self) {
+        self.0 |= 0b0000_0010;
     }
 
     /// Mark the presence of code points with a bias of a given size in bytes.

@@ -19,12 +19,20 @@ use truetype::Tag;
 use truetype::tables::glyph_data;
 use truetype::tables::{CharacterMapping, FontHeader, GlyphMapping, MaximumProfile};
 
-use crate::support::{Fixture, select};
+use crate::support::{Fixture, select, select_code_points};
+
+#[derive(Debug, Default, Eq, PartialEq)]
+struct Glyphs {
+    glyf: Vec<Vec<u8>>,
+    gvar: Vec<Vec<u8>>,
+    cff: Option<Vec<Vec<u8>>>,
+}
 
 #[test]
 fn apply_all() {
     for fixture in [
         Fixture::Gingham,
+        Fixture::HindMysuru,
         Fixture::KalniaGlaze,
         Fixture::SourceSerifPro,
     ] {
@@ -89,9 +97,46 @@ fn apply_all() {
 }
 
 #[test]
+fn pairs() {
+    let data = Fixture::SourceSerifPro.data();
+    let base = Subset::from_code_points([0x20]);
+    let segments = [
+        Subset::from_code_points([u32::from('f')]),
+        Subset::from_code_points([u32::from('i')]),
+    ];
+    let options = Options {
+        pair_threshold: 0,
+        ..Default::default()
+    };
+    let encoding = ok!(encode(&data, &base, &segments, &options));
+    let urls = encoding
+        .patches
+        .iter()
+        .map(|(url, _)| url.clone())
+        .collect::<Vec<_>>();
+    let mut sorted = urls.clone();
+    sorted.sort();
+
+    // The client selects the separate patch only when both segments are needed.
+    let other = ok!(OtherPatchMap::new(&ok!(FontRef::new(&encoding.font))));
+    let (f, i) = (u32::from('f'), u32::from('i'));
+    assert_eq!(select(&other, f), [urls[0].clone()]);
+    assert_eq!(select(&other, i), [urls[1].clone()]);
+    assert_eq!(select_code_points(&other, &[f, i]), sorted);
+
+    // The client still selects it after one of the segments has been loaded.
+    let font = ok!(apply(&encoding.font, &encoding.patches[..1]));
+    let other = ok!(OtherPatchMap::new(&ok!(FontRef::new(&font))));
+    let mut expected = vec![urls[1].clone(), urls[2].clone()];
+    expected.sort();
+    assert_eq!(select_code_points(&other, &[f, i]), expected);
+}
+
+#[test]
 fn select_each() {
     for fixture in [
         Fixture::Gingham,
+        Fixture::HindMysuru,
         Fixture::KalniaGlaze,
         Fixture::SourceSerifPro,
     ] {
@@ -124,13 +169,6 @@ fn select_each() {
     }
 }
 
-#[derive(Debug, Default, Eq, PartialEq)]
-struct Glyphs {
-    glyf: Vec<Vec<u8>>,
-    gvar: Vec<Vec<u8>>,
-    cff: Option<Vec<Vec<u8>>>,
-}
-
 impl Glyphs {
     fn read(data: &[u8]) -> Self {
         let mut glyphs = Self::default();
@@ -155,6 +193,15 @@ impl Glyphs {
     }
 }
 
+fn get<'l>(data: &'l [u8], tag: &[u8; 4]) -> Option<&'l [u8]> {
+    let font = ok!(Font::read(&mut Cursor::new(data)));
+    font.offsets
+        .records
+        .iter()
+        .find(|record| record.tag == Tag(*tag))
+        .map(|record| &data[record.offset as usize..(record.offset + record.size) as usize])
+}
+
 fn segment(data: &[u8], size: usize) -> (Subset, Vec<Subset>) {
     let cmap: CharacterMapping = ok!(Cursor::new(table(data, b"cmap")).take());
     let code_points = ok!(ok!(cmap.select()).mapping::<u32>())
@@ -169,15 +216,6 @@ fn segment(data: &[u8], size: usize) -> (Subset, Vec<Subset>) {
             .map(|chunk| Subset::from_code_points(chunk.iter().copied()))
             .collect(),
     )
-}
-
-fn get<'l>(data: &'l [u8], tag: &[u8; 4]) -> Option<&'l [u8]> {
-    let font = ok!(Font::read(&mut Cursor::new(data)));
-    font.offsets
-        .records
-        .iter()
-        .find(|record| record.tag == Tag(*tag))
-        .map(|record| &data[record.offset as usize..(record.offset + record.size) as usize])
 }
 
 fn table<'l>(data: &'l [u8], tag: &[u8; 4]) -> &'l [u8] {
