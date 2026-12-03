@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use std::io::Cursor;
 use std::path::PathBuf;
 
+use inctype::encoder::Options;
 use inctype::subset::Subset;
 use inctype::template::Operation;
 use inctype::{Encoding, Template, apply, encode};
@@ -92,5 +93,11 @@ fn setup(data: &[u8]) -> Encoding {
         .map(|chunk| Subset::from_code_points(chunk.iter().copied()))
         .collect::<Vec<_>>();
     let template = Template::from_iter([Operation::ID32]);
-    ok!(encode(data, &base, &segments, &template, [1, 2, 3, 4]))
+    // Compress as fast as possible so that the encoder itself is measured.
+    let options = Options {
+        template,
+        quality: 0,
+        ..Default::default()
+    };
+    ok!(encode(data, &base, &segments, &options))
 }

@@ -43,7 +43,7 @@ fn patches() {
             ..Default::default()
         };
         let compatibility_id = [next(1 << 24), next(1 << 24), next(1 << 24), next(1 << 24)];
-        let table = ok!(GlyphKeyed::from_patches(compatibility_id, &patches));
+        let table = ok!(GlyphKeyed::from_patches(compatibility_id, &patches, 11));
         assert_eq!(table.flags.has_wide_glyph_ids(), wide);
         let data = ok!(table.to_bytes());
 

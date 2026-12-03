@@ -5,6 +5,7 @@ use incremental_font_transfer::patch_group::{PatchGroup, UrlStatus};
 use incremental_font_transfer::patchmap::{
     PatchMap as OtherPatchMap, PatchUrl, SubsetDefinition as OtherSubset,
 };
+use inctype::encoder::Options;
 use inctype::patch::Map;
 use inctype::subset::Subset;
 use inctype::tape::Read;
@@ -30,7 +31,15 @@ fn apply_all() {
         let data = fixture.data();
         let (base, segments) = segment(&data, 20);
         let template = Template::from_iter([Operation::Literal("foo/".into()), Operation::ID32]);
-        let encoding = ok!(encode(&data, &base, &segments, &template, [1, 2, 3, 4]));
+        let encoding = ok!(encode(
+            &data,
+            &base,
+            &segments,
+            &Options {
+                template,
+                ..Default::default()
+            }
+        ));
 
         // The client applies all the patches in one pass.
         let font = ok!(FontRef::new(&encoding.font));
@@ -89,7 +98,15 @@ fn select_each() {
         let data = fixture.data();
         let (base, segments) = segment(&data, 7);
         let template = Template::from_iter([Operation::Literal("foo/".into()), Operation::ID32]);
-        let encoding = ok!(encode(&data, &base, &segments, &template, [1, 2, 3, 4]));
+        let encoding = ok!(encode(
+            &data,
+            &base,
+            &segments,
+            &Options {
+                template,
+                ..Default::default()
+            }
+        ));
 
         // The client and the applier select the same patches for each code point.
         let font = ok!(FontRef::new(&encoding.font));

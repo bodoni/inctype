@@ -4,6 +4,7 @@ mod support;
 use std::collections::BTreeSet;
 use std::io::Cursor;
 
+use inctype::encoder::Options;
 use inctype::patch::Map;
 use inctype::subset::Subset;
 use inctype::tape::Read;
@@ -28,7 +29,15 @@ fn round_trip() {
         let data = fixture.data();
         let (base, segments) = segment(&data, 20);
         let template = Template::from_iter([Operation::Literal("foo/".into()), Operation::ID32]);
-        let encoding = ok!(encode(&data, &base, &segments, &template, [1, 2, 3, 4]));
+        let encoding = ok!(encode(
+            &data,
+            &base,
+            &segments,
+            &Options {
+                template,
+                ..Default::default()
+            }
+        ));
 
         let initial = Glyphs::read(&encoding.font);
         let original = Glyphs::read(&data);
@@ -71,7 +80,15 @@ fn segments() {
     let data = Fixture::Gingham.data();
     let (base, segments) = segment(&data, 7);
     let template = Template::from_iter([Operation::Literal("foo/".into()), Operation::ID32]);
-    let encoding = ok!(encode(&data, &base, &segments, &template, [1, 2, 3, 4]));
+    let encoding = ok!(encode(
+        &data,
+        &base,
+        &segments,
+        &Options {
+            template,
+            ..Default::default()
+        }
+    ));
     let map: Map = ok!(Cursor::new(table(&encoding.font, b"IFT ")).take());
     let original = Glyphs::read(&data);
 

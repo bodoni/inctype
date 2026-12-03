@@ -3,6 +3,7 @@
 //! ## Example
 //!
 //! ```
+//! use inctype::encoder::Options;
 //! use inctype::template::Operation;
 //! use inctype::{Subset, Template, apply, encode};
 //!
@@ -20,7 +21,11 @@
 //! ];
 //! // Address each patch by its identifier followed by an extension.
 //! let template = Template::from_iter([Operation::ID32, Operation::Literal(".ifgk".into())]);
-//! let encoding = ok!(encode(&font, &base, &segments, &template, [1, 2, 3, 4]));
+//! let options = Options {
+//!     template,
+//!     ..Default::default()
+//! };
+//! let encoding = ok!(encode(&font, &base, &segments, &options));
 //! assert_eq!(encoding.patches.len(), 2);
 //! assert_eq!(encoding.patches[0].0, "04.ifgk");
 //!

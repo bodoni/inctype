@@ -113,7 +113,7 @@ fn read() {
         tags: vec![Tag(*b"CFF ")],
         data: vec![vec![1; 100], vec![], vec![2; 1000]],
     };
-    let table = ok!(Table::from_patches([1, 2, 3, 4], &patches));
+    let table = ok!(Table::from_patches([1, 2, 3, 4], &patches, 11));
     assert!(table.flags.has_wide_glyph_ids());
     assert_eq!(table.max_uncompressed_size, 5 + 9 + 4 + 16 + 1100);
     assert!(table.stream.len() < 100);

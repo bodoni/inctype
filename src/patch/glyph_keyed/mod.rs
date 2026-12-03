@@ -53,8 +53,18 @@ flags!(@write pub Flags(u8));
 const FORMAT: Tag = Tag(*b"ifgk");
 
 impl Table {
-    /// Create an instance given a compatibility identifier and glyph patches.
-    pub fn from_patches(compatibility_id: [u32; 4], patches: &Patches) -> Result<Self> {
+    /// Create an instance given a compatibility identifier, glyph patches, and a quality of
+    /// compression.
+    ///
+    /// The quality ranges from 0, which is the fastest, to 11, which gives the smallest patches.
+    pub fn from_patches(
+        compatibility_id: [u32; 4],
+        patches: &Patches,
+        quality: u32,
+    ) -> Result<Self> {
+        if quality > 11 {
+            raise!("found an unsupported quality of compression ({quality})");
+        }
         // As in the reference encoder, w3c/ift-encoder, the identifiers are 24 bits wide only
         // when they do not fit otherwise, and the largest size of the decompressed data is the
         // exact one. That encoder also refuses to create a patch without any glyphs, which the
@@ -69,7 +79,8 @@ impl Table {
         // is kept within what that format allows.
         let mut stream = vec![];
         {
-            let mut tape = brotli::CompressorWriter::new(&mut stream, 4096, 11, 22);
+            let window = window(data.len());
+            let mut tape = brotli::CompressorWriter::new(&mut stream, 4096, quality, window);
             tape.write_all(&data)?;
         }
         Ok(Self {
@@ -266,4 +277,14 @@ impl crate::value::Read for Flags {
     fn read<T: crate::tape::Read>(tape: &mut T) -> Result<Self> {
         Ok(Self(tape.take()?))
     }
+}
+
+// Return the logarithm of the size of the smallest window covering data of a given size, which
+// avoids allocating more memory than needed.
+fn window(size: usize) -> u32 {
+    let mut window = 10;
+    while window < 22 && (1 << window) - 16 < size {
+        window += 1;
+    }
+    window
 }

@@ -3,6 +3,7 @@
 //! [1]: https://www.w3.org/TR/IFT/#encoding
 
 use std::collections::{BTreeSet, HashMap};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::Cursor;
 
 use opentype::postscript::compact1::{FontSet, Number, Operator};
@@ -47,6 +48,24 @@ struct Partition<'l> {
     segments: Vec<(&'l Subset, BTreeSet<GlyphID>)>,
 }
 
+/// Options of the encoder.
+///
+/// The default ones address each patch by its identifier followed by `.ifgk`, derive the
+/// compatibility identifier from the input, and compress at the highest quality.
+#[derive(Clone, Debug)]
+pub struct Options {
+    /// The template of the URLs of the patches.
+    pub template: template::Record,
+    /// The compatibility identifier.
+    ///
+    /// When not given, it is derived from a hash of the font, the subset definitions, and the
+    /// other options so that different encodings are unlikely to share it.
+    pub compatibility_id: Option<[u32; 4]>,
+    /// The quality of compression of the patches, ranging from 0, which is the fastest, to 11,
+    /// which gives the smallest patches.
+    pub quality: u32,
+}
+
 /// Encode a font using glyph-keyed patches.
 ///
 /// The initial font covers the base subset definition, and each of the segments is turned into a
@@ -62,8 +81,7 @@ pub fn encode(
     font: &[u8],
     base: &Subset,
     segments: &[Subset],
-    template: &template::Record,
-    compatibility_id: [u32; 4],
+    options: &Options,
 ) -> Result<Encoding> {
     if segments.iter().any(|segment| {
         !segment.feature_tags.is_empty() || !segment.design_space_segments.is_empty()
@@ -72,6 +90,10 @@ pub fn encode(
             "found a segment with feature tags or design-space segments, which is not supported yet"
         );
     }
+    let compatibility_id = match options.compatibility_id {
+        Some(value) => value,
+        _ => derive_compatibility_id(font, base, segments, options),
+    };
     let mut font = Font::read(font)?;
     let closure = Closure::read(&font)?;
     let partition = closure.partition(base, segments)?;
@@ -93,8 +115,8 @@ pub fn encode(
             continue;
         }
         let id = entry::ID::Integer(entries.len() as u32 + 1);
-        let patch = create_patch(&sources, glyph_ids, compatibility_id)?;
-        patches.push((template.expand(&id), patch));
+        let patch = create_patch(&sources, glyph_ids, compatibility_id, options.quality)?;
+        patches.push((options.template.expand(&id), patch));
         entries.push(create_entry(segment)?);
     }
 
@@ -106,7 +128,7 @@ pub fn encode(
         reserved: u24(0),
         compatibility_id,
         patch_format: Format::GlyphKeyed,
-        template: template.to_bytes()?,
+        template: options.template.to_bytes()?,
         cff_offset,
         entries,
         ..Default::default()
@@ -118,6 +140,19 @@ pub fn encode(
         font: font.write()?,
         patches,
     })
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            template: template::Record::from_iter([
+                template::Operation::ID32,
+                template::Operation::Literal(".ifgk".into()),
+            ]),
+            compatibility_id: None,
+            quality: 11,
+        }
+    }
 }
 
 impl Closure {
@@ -241,6 +276,7 @@ fn create_patch(
     sources: &[(Tag, Vec<Vec<u8>>)],
     glyph_ids: BTreeSet<GlyphID>,
     compatibility_id: [u32; 4],
+    quality: u32,
 ) -> Result<Vec<u8>> {
     let glyph_ids = glyph_ids.into_iter().map(u32::from).collect::<Vec<_>>();
     let mut data = Vec::with_capacity(glyph_ids.len() * sources.len());
@@ -257,7 +293,34 @@ fn create_patch(
         data,
         ..Default::default()
     };
-    GlyphKeyed::from_patches(compatibility_id, &patches)?.to_bytes()
+    GlyphKeyed::from_patches(compatibility_id, &patches, quality)?.to_bytes()
+}
+
+fn derive_compatibility_id(
+    font: &[u8],
+    base: &Subset,
+    segments: &[Subset],
+    options: &Options,
+) -> [u32; 4] {
+    // Two hashes with different prefixes give the 128 bits needed.
+    let mut values = [0; 2];
+    for (prefix, value) in values.iter_mut().enumerate() {
+        let mut hasher = DefaultHasher::new();
+        prefix.hash(&mut hasher);
+        font.hash(&mut hasher);
+        for definition in std::iter::once(base).chain(segments) {
+            definition.code_points.hash(&mut hasher);
+        }
+        options.template.to_bytes().ok().hash(&mut hasher);
+        options.quality.hash(&mut hasher);
+        *value = hasher.finish();
+    }
+    [
+        (values[0] >> 32) as u32,
+        values[0] as u32,
+        (values[1] >> 32) as u32,
+        values[1] as u32,
+    ]
 }
 
 // Rewrite the CFF table, if any, so that the charstrings come last, and return the offset to
