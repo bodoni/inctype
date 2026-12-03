@@ -218,19 +218,14 @@ impl Closure {
 fn create_entry(segment: &Subset) -> Result<entry::Record> {
     let mut entry = entry::Record::default();
     if !segment.feature_tags.is_empty() || !segment.design_space_segments.is_empty() {
-        entry.flags = entry::Flags(entry.flags.0 | 0b0000_0001);
+        entry.flags.set_features();
         entry.feature_tags = segment.feature_tags.iter().copied().collect();
         entry.design_space_segments = segment.design_space_segments.clone();
     }
     if let Some(bias) = segment.code_points.first().copied() {
-        entry.flags = entry::Flags(
-            entry.flags.0
-                | if bias <= u16::MAX as u32 {
-                    0b0010_0000
-                } else {
-                    0b0011_0000
-                },
-        );
+        entry
+            .flags
+            .set_code_points(if bias <= u16::MAX as u32 { 2 } else { 3 })?;
         entry.bias = bias;
         entry.code_points = Some(bit_set::Record::from_values(
             segment.code_points.iter().map(|value| value - bias),

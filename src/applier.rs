@@ -9,7 +9,6 @@ use truetype::Tag;
 use truetype::tape::Read;
 
 use crate::font::Font;
-use crate::patch::map::entry;
 use crate::patch::{GlyphKeyed, Map};
 use crate::{Result, value};
 
@@ -103,7 +102,7 @@ pub fn apply(font: &[u8], patches: &[(String, Vec<u8>)]) -> Result<Vec<u8>> {
                 .iter()
                 .any(|(other, url)| *other == index && entry_urls.first() == Some(url));
             if matches && !entry.flags.is_ignored() {
-                entry.flags = entry::Flags(entry.flags.0 | 0b0100_0000);
+                entry.flags.set_ignored();
                 modified = true;
             }
         }

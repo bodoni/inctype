@@ -177,6 +177,30 @@ impl Flags {
             _ => 0,
         }
     }
+
+    /// Mark the presence of code points with a bias of a given size in bytes.
+    pub fn set_code_points(&mut self, bias_size: usize) -> Result<()> {
+        let value = match bias_size {
+            0 => 0b0001_0000,
+            2 => 0b0010_0000,
+            3 => 0b0011_0000,
+            _ => raise!("found an unsupported size of the bias ({bias_size})"),
+        };
+        self.0 = (self.0 & !0b0011_0000) | value;
+        Ok(())
+    }
+
+    /// Mark the presence of features and design-space segments.
+    #[inline]
+    pub fn set_features(&mut self) {
+        self.0 |= 0b0000_0001;
+    }
+
+    /// Mark as ignored.
+    #[inline]
+    pub fn set_ignored(&mut self) {
+        self.0 |= 0b0100_0000;
+    }
 }
 
 impl crate::value::Read for Flags {
