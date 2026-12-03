@@ -9,6 +9,7 @@ use truetype::Tag;
 use truetype::tape::Read;
 
 use crate::font::Font;
+use crate::patch::glyph_keyed::Patches;
 use crate::patch::{GlyphKeyed, Map};
 use crate::{Result, value};
 
@@ -25,30 +26,27 @@ pub fn apply(font: &[u8], patches: &[(String, Vec<u8>)]) -> Result<Vec<u8>> {
         b"IFTO" => font.version = Tag(*b"OTTO"),
         _ => {}
     }
-    let mut maps = vec![];
-    for tag in [b"IFT ", b"IFTX"] {
-        if let Some(map) = font.take::<Map>(tag)? {
-            maps.push((*tag, map));
-        }
-    }
-    if maps.is_empty() {
-        raise!("found no patch map");
-    }
+    let mut maps = read_maps(&font)?;
+    let patches = read_patches(&maps, patches)?;
+    let replacements = collect_replacements(&patches)?;
+    // The specification requires the offset to the charstrings of CFF to be in IFT, and it is
+    // taken from there regardless of the patch map that a patch belongs to.
+    let cff_offset = maps
+        .iter()
+        .find(|(tag, _)| tag == b"IFT ")
+        .and_then(|(_, map)| map.cff_offset);
+    replace_glyphs(&mut font, replacements, cff_offset)?;
+    mark_ignored(&mut font, &mut maps, &patches)?;
+    font.write()
+}
 
-    // Collect the replacements for each table and glyph.
+// Return the replacements for each table and glyph. When several patches carry the same glyph,
+// the first one wins.
+fn collect_replacements(
+    patches: &[(usize, &str, Patches)],
+) -> Result<BTreeMap<Tag, BTreeMap<u32, Vec<u8>>>> {
     let mut replacements = BTreeMap::<Tag, BTreeMap<u32, Vec<u8>>>::new();
-    let mut urls = Vec::with_capacity(patches.len());
-    for (url, data) in patches {
-        let patch: GlyphKeyed = Cursor::new(data).take()?;
-        let index = match maps
-            .iter()
-            .position(|(_, map)| map.compatibility_id == patch.compatibility_id)
-        {
-            Some(index) => index,
-            _ => raise!("found a patch incompatible with the font ({url})"),
-        };
-        urls.push((index, url.clone()));
-        let patches = patch.patches()?;
+    for (_, _, patches) in patches {
         for (i, tag) in patches.tags.iter().enumerate() {
             match &tag.0 {
                 b"CFF " | b"glyf" | b"gvar" => {}
@@ -66,15 +64,73 @@ pub fn apply(font: &[u8], patches: &[(String, Vec<u8>)]) -> Result<Vec<u8>> {
             }
         }
     }
+    Ok(replacements)
+}
 
-    // The specification requires the offset to the charstrings of CFF to be in IFT, and it is
-    // taken from there regardless of the patch map that a patch belongs to.
-    let cff_offset = maps
-        .iter()
-        .find(|(tag, _)| tag == b"IFT ")
-        .and_then(|(_, map)| map.cff_offset);
+// Mark the entries that refer to the patches as ignored, and write the patch maps that changed.
+fn mark_ignored(
+    font: &mut Font,
+    maps: &mut [([u8; 4], Map)],
+    patches: &[(usize, &str, Patches)],
+) -> Result<()> {
+    for (index, (tag, map)) in maps.iter_mut().enumerate() {
+        let entry_urls = map.urls()?;
+        let mut modified = false;
+        for (entry, entry_urls) in map.entries.iter_mut().zip(entry_urls) {
+            let matches = patches.iter().any(|(other, url, _)| {
+                *other == index && entry_urls.first().map(String::as_str) == Some(*url)
+            });
+            if matches && !entry.flags.is_ignored() {
+                entry.flags.set_ignored();
+                modified = true;
+            }
+        }
+        if modified {
+            font.set(tag, value::Write::to_bytes(map)?);
+        }
+    }
+    Ok(())
+}
 
-    // Replace the glyphs.
+fn read_maps(font: &Font) -> Result<Vec<([u8; 4], Map)>> {
+    let mut maps = vec![];
+    for tag in [b"IFT ", b"IFTX"] {
+        if let Some(map) = font.take::<Map>(tag)? {
+            maps.push((*tag, map));
+        }
+    }
+    if maps.is_empty() {
+        raise!("found no patch map");
+    }
+    Ok(maps)
+}
+
+// Return the glyph patches with their URLs and the indices of the patch maps that they belong
+// to, as identified by the compatibility identifiers.
+fn read_patches<'l>(
+    maps: &[([u8; 4], Map)],
+    patches: &'l [(String, Vec<u8>)],
+) -> Result<Vec<(usize, &'l str, Patches)>> {
+    let mut values = Vec::with_capacity(patches.len());
+    for (url, data) in patches {
+        let patch: GlyphKeyed = Cursor::new(data).take()?;
+        let index = match maps
+            .iter()
+            .position(|(_, map)| map.compatibility_id == patch.compatibility_id)
+        {
+            Some(index) => index,
+            _ => raise!("found a patch incompatible with the font ({url})"),
+        };
+        values.push((index, url.as_str(), patch.patches()?));
+    }
+    Ok(values)
+}
+
+fn replace_glyphs(
+    font: &mut Font,
+    replacements: BTreeMap<Tag, BTreeMap<u32, Vec<u8>>>,
+    cff_offset: Option<u32>,
+) -> Result<()> {
     let glyph_count = font.glyph_count()?;
     for (tag, replacements) in replacements {
         if replacements
@@ -92,24 +148,5 @@ pub fn apply(font: &[u8], patches: &[(String, Vec<u8>)]) -> Result<Vec<u8>> {
         }
         font.set_glyphs(&tag.0, cff_offset, glyphs)?;
     }
-
-    // Mark the entries as ignored.
-    for (index, (tag, map)) in maps.iter_mut().enumerate() {
-        let entry_urls = map.urls()?;
-        let mut modified = false;
-        for (entry, entry_urls) in map.entries.iter_mut().zip(entry_urls) {
-            let matches = urls
-                .iter()
-                .any(|(other, url)| *other == index && entry_urls.first() == Some(url));
-            if matches && !entry.flags.is_ignored() {
-                entry.flags.set_ignored();
-                modified = true;
-            }
-        }
-        if modified {
-            font.set(tag, value::Write::to_bytes(map)?);
-        }
-    }
-
-    font.write()
+    Ok(())
 }
