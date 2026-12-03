@@ -38,8 +38,8 @@
 //!   hence all other tables are kept whole in the initial font.
 //! - The segments are to be given by the caller; they are not derived from the
 //!   font.
-//! - The feature tags and the design-space segments of a segment are recorded in
-//!   the patch map, but they do not restrict the glyphs placed in the patch.
+//! - Segments with feature tags or design-space segments are not supported; the
+//!   encoder fails on them.
 //! - The glyphs needed only when several segments are loaded together, such as a
 //!   ligature whose components belong to different segments, are placed in the
 //!   initial font.

@@ -52,8 +52,8 @@ struct Partition<'l> {
 /// The initial font covers the base subset definition, and each of the segments is turned into a
 /// patch covering the glyphs needed for that segment in addition to the base. The glyphs needed
 /// for a subset definition are those of its code points, including the variation sequences of
-/// `cmap`, closed over `GSUB`, `COLR`, and composite glyphs. The feature tags and the design-space
-/// segments are stored in the patch map but do not restrict the glyphs. The glyphs needed by none
+/// `cmap`, closed over `GSUB`, `COLR`, and composite glyphs. Segments with feature tags or
+/// design-space segments are not supported yet and result in an error. The glyphs needed by none
 /// of the segments on their own, which are those needed only when several segments are loaded
 /// together and those unreachable from any code point, are placed in the initial font so that the
 /// fully expanded font is equivalent to the original one. Segments adding no glyphs are skipped.
@@ -65,6 +65,13 @@ pub fn encode(
     template: &template::Record,
     compatibility_id: [u32; 4],
 ) -> Result<Encoding> {
+    if segments.iter().any(|segment| {
+        !segment.feature_tags.is_empty() || !segment.design_space_segments.is_empty()
+    }) {
+        raise!(
+            "found a segment with feature tags or design-space segments, which is not supported yet"
+        );
+    }
     let mut font = Font::read(font)?;
     let closure = Closure::read(&font)?;
     let partition = closure.partition(base, segments)?;
@@ -217,11 +224,6 @@ impl Closure {
 
 fn create_entry(segment: &Subset) -> Result<entry::Record> {
     let mut entry = entry::Record::default();
-    if !segment.feature_tags.is_empty() || !segment.design_space_segments.is_empty() {
-        entry.flags.set_features();
-        entry.feature_tags = segment.feature_tags.iter().copied().collect();
-        entry.design_space_segments = segment.design_space_segments.clone();
-    }
     if let Some(bias) = segment.code_points.first().copied() {
         entry
             .flags
