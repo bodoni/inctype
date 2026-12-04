@@ -37,8 +37,6 @@
 //!
 //! ## Limitations
 //!
-//! The encoder is at an early stage:
-//!
 //! - Only glyph-keyed patches are produced, covering `glyf` with `loca`, `gvar`,
 //!   and `CFF`. There is support for neither `CFF2` nor table-keyed patches, and
 //!   hence all other tables are kept whole in the initial font, and segments with
