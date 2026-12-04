@@ -52,55 +52,27 @@ struct Partition<'l> {
 }
 
 /// Options of the encoder.
-///
-/// The default ones address each patch by its identifier followed by `.ifgk`, derive the
-/// compatibility identifier from the input, place the glyphs needed only when two segments are
-/// loaded together into a separate patch when they take at least 1024 bytes, and compress at the
-/// highest quality.
 #[derive(Clone, Debug)]
 pub struct Options {
-    /// The template of the URLs of the patches.
+    /// The template of the URLs of the patches, which defaults to the identifier followed by
+    /// `.ifgk`.
     pub template: template::Record,
-    /// The compatibility identifier.
-    ///
-    /// When not given, it is derived from a hash of the font, the subset definitions, and the
-    /// other options so that different encodings are unlikely to share it.
-    pub compatibility_id: Option<[u32; 4]>,
-    /// The size in bytes of the glyphs needed only when two segments are loaded together starting
-    /// from which they are placed in a separate patch.
-    ///
-    /// Such a patch is loaded only when both segments are. Below the threshold, the glyphs are
-    /// placed in the patch of one of the two segments instead, which saves a request at the cost
-    /// of loading the glyphs with that segment even when the other one is not needed.
+    /// The size in bytes starting from which glyphs needed only by two segments together get a
+    /// patch of their own, which defaults to 1024; smaller ones go into the patch of one of the
+    /// two segments.
     pub pair_threshold: usize,
-    /// The quality of compression of the patches, ranging from 0, which is the fastest, to 11,
-    /// which gives the smallest patches.
+    /// The quality of compression from 0, which is the fastest, to 11, which gives the smallest
+    /// patches and is the default.
     pub quality: u32,
 }
 
 /// Encode a font using glyph-keyed patches.
 ///
-/// The initial font covers the base subset definition, and each of the segments is turned into a
-/// patch covering the glyphs needed for that segment in addition to the base. The glyphs needed
-/// for a subset definition are those of its code points, including the variation sequences of
-/// `cmap`, closed over `GSUB`, `COLR`, and composite glyphs, where only the lookups of the
-/// [default features](crate::subset::DEFAULT_FEATURE_TAGS) and those of the definition are
-/// considered.
-///
-/// A segment consists of either code points or feature tags. For each feature of `GSUB` that is
-/// neither a default one nor among the feature tags of the base or of a segment, a segment with
-/// that feature alone is added. Segments with both code points and feature tags or with
-/// design-space segments are not supported yet and result in an error.
-///
-/// The glyphs needed only when two segments are loaded together, such as a ligature whose
-/// components belong to different segments or the small capitals of the letters of a segment, are
-/// placed either into the patch of one of the two segments or into a separate patch whose entry
-/// requires both segments to match, depending on their size; see [`Options::pair_threshold`]. The
-/// glyphs needed only when two features or three or more segments are loaded together and those
-/// unreachable from any code point are placed in the initial font so that the fully expanded font
-/// is equivalent to the original one. Segments adding no glyphs are skipped. Entries are given
-/// sequential integer identifiers starting from one, with those of the segments preceding those
-/// of the pairs.
+/// The initial font covers the base, and each segment gets a patch with the glyphs it needs in
+/// addition. A segment consists of either code points or feature tags, and segments for the
+/// optional features of the font are added automatically. Glyphs needed only by two segments
+/// together, such as ligatures, are loaded when both are. The fully expanded font is equivalent to
+/// the original one.
 pub fn encode(
     font: &[u8],
     base: &Subset,
@@ -121,10 +93,7 @@ pub fn encode(
             "found a segment with both code points and feature tags, which is not supported yet"
         );
     }
-    let compatibility_id = match options.compatibility_id {
-        Some(value) => value,
-        _ => derive_compatibility_id(font, base, segments, options),
-    };
+    let compatibility_id = derive_compatibility_id(font, base, segments, options);
     let mut font = Font::read(font)?;
     let closure = Closure::read(&font)?;
     let mut segments = segments.to_vec();
@@ -206,7 +175,6 @@ impl Default for Options {
                 template::Operation::ID32,
                 template::Operation::Literal(".ifgk".into()),
             ]),
-            compatibility_id: None,
             pair_threshold: 1024,
             quality: 11,
         }
