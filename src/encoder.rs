@@ -85,29 +85,40 @@ pub struct Options {
 /// for a subset definition are those of its code points, including the variation sequences of
 /// `cmap`, closed over `GSUB`, `COLR`, and composite glyphs, where only the lookups of the
 /// [default features](crate::subset::DEFAULT_FEATURE_TAGS) and those of the definition are
-/// considered. Segments with feature tags or design-space segments are not supported yet and
-/// result in an error.
+/// considered.
+///
+/// A segment consists of either code points or feature tags. For each feature of `GSUB` that is
+/// neither a default one nor among the feature tags of the base or of a segment, a segment with
+/// that feature alone is added. Segments with both code points and feature tags or with
+/// design-space segments are not supported yet and result in an error.
 ///
 /// The glyphs needed only when two segments are loaded together, such as a ligature whose
-/// components belong to different segments, are placed either into the patch of one of the two
-/// segments or into a separate patch whose entry requires both segments to match, depending on
-/// their size; see [`Options::pair_threshold`]. The glyphs needed only when three or more segments
-/// are loaded together and those unreachable from any code point, including those reachable only
-/// via other features, are placed in the initial font
-/// so that the fully expanded font is equivalent to the original one. Segments adding no glyphs
-/// are skipped. Entries are given sequential integer identifiers starting from one, with those of
-/// the segments preceding those of the pairs.
+/// components belong to different segments or the small capitals of the letters of a segment, are
+/// placed either into the patch of one of the two segments or into a separate patch whose entry
+/// requires both segments to match, depending on their size; see [`Options::pair_threshold`]. The
+/// glyphs needed only when two features or three or more segments are loaded together and those
+/// unreachable from any code point are placed in the initial font so that the fully expanded font
+/// is equivalent to the original one. Segments adding no glyphs are skipped. Entries are given
+/// sequential integer identifiers starting from one, with those of the segments preceding those
+/// of the pairs.
 pub fn encode(
     font: &[u8],
     base: &Subset,
     segments: &[Subset],
     options: &Options,
 ) -> Result<Encoding> {
-    if segments.iter().any(|segment| {
-        !segment.feature_tags.is_empty() || !segment.design_space_segments.is_empty()
-    }) {
+    if segments
+        .iter()
+        .any(|segment| !segment.design_space_segments.is_empty())
+    {
+        raise!("found a segment with design-space segments, which is not supported yet");
+    }
+    if segments
+        .iter()
+        .any(|segment| !segment.code_points.is_empty() && !segment.feature_tags.is_empty())
+    {
         raise!(
-            "found a segment with feature tags or design-space segments, which is not supported yet"
+            "found a segment with both code points and feature tags, which is not supported yet"
         );
     }
     let compatibility_id = match options.compatibility_id {
@@ -116,7 +127,9 @@ pub fn encode(
     };
     let mut font = Font::read(font)?;
     let closure = Closure::read(&font)?;
-    let mut partition = closure.partition(base, segments)?;
+    let mut segments = segments.to_vec();
+    segments.extend(closure.feature_segments(base, &segments));
+    let mut partition = closure.partition(base, &segments)?;
 
     // Collect the data of the glyphs, after placing the charstrings at the end of the CFF table.
     let cff_offset = normalize_cff(&mut font)?;
@@ -145,14 +158,23 @@ pub fn encode(
         entries.push(create_entry(segment)?);
     }
     for (first, second, glyph_ids) in pairs {
-        let children = match (indices[first], indices[second]) {
-            (Some(first), Some(second)) => [first, second],
-            _ => raise!("found a pair of segments without patches"),
+        // A pair involving a feature is given by an entry with the code points and the feature
+        // tags combined, which requires both to match, and other pairs by an entry requiring both
+        // children to match.
+        let entry = if is_feature(&segments[first]) || is_feature(&segments[second]) {
+            let mut definition = segments[first].clone();
+            definition.extend(&segments[second]);
+            create_entry(&definition)?
+        } else {
+            match (indices[first], indices[second]) {
+                (Some(first), Some(second)) => create_conjunctive_entry(&[first, second])?,
+                _ => raise!("found a pair of segments without patches"),
+            }
         };
         let id = entry::ID::Integer(entries.len() as u32 + 1);
         let patch = create_patch(&sources, glyph_ids, compatibility_id, options.quality)?;
         patches.push((options.template.expand(&id), patch));
-        entries.push(create_conjunctive_entry(&children)?);
+        entries.push(entry);
     }
 
     strip(&mut font, sources, &partition.initial, cff_offset)?;
@@ -228,6 +250,32 @@ impl Closure {
         })
     }
 
+    // Return a segment for each feature of GSUB that is neither a default one nor among the feature
+    // tags of the base or of the segments.
+    fn feature_segments(&self, base: &Subset, segments: &[Subset]) -> Vec<Subset> {
+        let table = match self.gsub {
+            Some(ref table) => table,
+            _ => return vec![],
+        };
+        let mut feature_tags = self.feature_tags.clone();
+        for definition in std::iter::once(base).chain(segments) {
+            feature_tags.extend(definition.feature_tags.iter().copied());
+        }
+        table
+            .features
+            .headers
+            .iter()
+            .map(|header| header.tag)
+            .filter(|tag| !feature_tags.contains(tag))
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .map(|tag| Subset {
+                feature_tags: BTreeSet::from([tag]),
+                ..Default::default()
+            })
+            .collect()
+    }
+
     // Return the glyphs of the code points, including the variation sequences, closed over GSUB
     // given the default features and those of the definition, COLR, and composite glyphs.
     fn glyphs(&self, definition: &Subset) -> Result<BTreeSet<GlyphID>> {
@@ -286,15 +334,19 @@ impl Closure {
             assigned.extend(glyph_ids.iter().copied());
             partition.push((segment, glyph_ids));
         }
-        // The segments adding no glyphs cannot add any together with another segment either,
-        // since their code points lead to glyphs already in the initial font.
+        // The segments with code points adding no glyphs cannot add any together with another
+        // segment either, since their code points lead to glyphs already in the initial font,
+        // which is not the case for the segments with feature tags. The glyphs needed only when
+        // two features are loaded together are left to the initial font.
         let mut pairs = vec![];
         for first in 0..segments.len() {
-            if partition[first].1.is_empty() {
-                continue;
-            }
             for second in (first + 1)..segments.len() {
-                if partition[second].1.is_empty() {
+                let skip =
+                    |index: usize| !is_feature(&segments[index]) && partition[index].1.is_empty();
+                if skip(first)
+                    || skip(second)
+                    || (is_feature(&segments[first]) && is_feature(&segments[second]))
+                {
                     continue;
                 }
                 let mut definition = base.clone();
@@ -341,6 +393,10 @@ fn create_conjunctive_entry(children: &[usize]) -> Result<entry::Record> {
 
 fn create_entry(segment: &Subset) -> Result<entry::Record> {
     let mut entry = entry::Record::default();
+    if !segment.feature_tags.is_empty() {
+        entry.flags.set_features();
+        entry.feature_tags = segment.feature_tags.iter().copied().collect();
+    }
     if let Some(bias) = segment.code_points.first().copied() {
         entry
             .flags
@@ -392,6 +448,7 @@ fn derive_compatibility_id(
         font.hash(&mut hasher);
         for definition in std::iter::once(base).chain(segments) {
             definition.code_points.hash(&mut hasher);
+            definition.feature_tags.hash(&mut hasher);
         }
         options.template.to_bytes().ok().hash(&mut hasher);
         options.pair_threshold.hash(&mut hasher);
@@ -406,9 +463,13 @@ fn derive_compatibility_id(
     ]
 }
 
+fn is_feature(segment: &Subset) -> bool {
+    segment.code_points.is_empty() && !segment.feature_tags.is_empty()
+}
+
 // Place the glyphs of each pair taking less than the threshold into the patch of the segment with
-// fewer glyphs, which suffices since the glyphs are needed only when both segments are loaded, and
-// return the other pairs.
+// fewer glyphs among those with a patch, which suffices since the glyphs are needed only when both
+// segments are loaded, and return the other pairs.
 fn merge_pairs(
     partition: &mut Partition,
     sources: &[(Tag, Vec<Vec<u8>>)],
@@ -428,10 +489,12 @@ fn merge_pairs(
             pairs.push((first, second, glyph_ids));
             continue;
         }
-        let index = if partition.segments[first].1.len() <= partition.segments[second].1.len() {
-            first
-        } else {
+        // A segment adding no glyphs, which can only be one with feature tags, has no patch.
+        let (one, other) = (&partition.segments[first].1, &partition.segments[second].1);
+        let index = if one.is_empty() || (!other.is_empty() && other.len() < one.len()) {
             second
+        } else {
+            first
         };
         partition.segments[index].1.extend(glyph_ids);
     }

@@ -1,19 +1,16 @@
 use std::collections::BTreeSet;
 use std::io::Cursor;
 
-use incremental_font_transfer::patchmap::{
-    FeatureSet, PatchFormat as OtherPatchFormat, SubsetDefinition,
-};
+use incremental_font_transfer::patchmap::{PatchFormat as OtherPatchFormat, SubsetDefinition};
 use inctype::BitSet;
 use inctype::Subset;
 use inctype::patch::map::{entry, segment};
 use inctype::patch::{Format, Map};
 use inctype::value::Write;
 use random::Source;
-use read_fonts::collections::IntSet;
 use truetype::{Tag, q32, u24};
 
-use crate::support::{read, select};
+use crate::support::{read, select, select_subset};
 
 #[test]
 fn features() {
@@ -64,19 +61,14 @@ fn features() {
         let expected = ok!(table.intersect(&definition))
             .into_iter()
             .map(|index| urls[index][0].clone())
-            .collect::<BTreeSet<_>>();
-        let mut set = IntSet::<u32>::empty();
-        set.extend(code_points.iter().copied());
-        let tags = feature_tags
-            .iter()
-            .map(|tag| read_fonts::types::Tag::new(&tag.0))
-            .collect();
-        let definition = SubsetDefinition::new(set, FeatureSet::Set(tags), Default::default());
-        let values = ok!(other.intersecting_patches(&definition))
-            .iter()
-            .map(|patch| patch.url().as_str().to_string())
-            .collect::<BTreeSet<_>>();
-        assert_eq!(values, expected, "{code_points:?} {feature_tags:?}");
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect::<Vec<_>>();
+        assert_eq!(
+            select_subset(&other, &definition),
+            expected,
+            "{code_points:?} {feature_tags:?}",
+        );
     }
 }
 

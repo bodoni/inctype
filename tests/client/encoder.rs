@@ -19,7 +19,7 @@ use truetype::Tag;
 use truetype::tables::glyph_data;
 use truetype::tables::{CharacterMapping, FontHeader, GlyphMapping, MaximumProfile};
 
-use crate::support::{Fixture, select, select_code_points};
+use crate::support::{Fixture, select, select_code_points, select_subset};
 
 #[derive(Debug, Default, Eq, PartialEq)]
 struct Glyphs {
@@ -97,6 +97,43 @@ fn apply_all() {
 }
 
 #[test]
+fn features() {
+    let data = Fixture::Gingham.data();
+    let (base, segments) = segment(&data, 20);
+    let options = Options {
+        pair_threshold: 0,
+        ..Default::default()
+    };
+    let encoding = ok!(encode(&data, &base, &segments, &options));
+
+    // The client and the patch map select the same patches for each code point with and without
+    // the stylistic set.
+    let other = ok!(OtherPatchMap::new(&ok!(FontRef::new(&encoding.font))));
+    let map: Map = ok!(Cursor::new(table(&encoding.font, b"IFT ")).take());
+    let urls = ok!(map.urls());
+    let cmap: CharacterMapping = ok!(Cursor::new(table(&data, b"cmap")).take());
+    let mut count = 0;
+    for code_point in ok!(ok!(cmap.select()).mapping::<u32>()).into_keys() {
+        for feature_tags in [vec![], vec![Tag(*b"ss01")]] {
+            let definition = Subset {
+                code_points: [code_point].into(),
+                feature_tags: feature_tags.into_iter().collect(),
+                ..Default::default()
+            };
+            let expected = ok!(map.intersect(&definition))
+                .into_iter()
+                .map(|index| urls[index][0].clone())
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .collect::<Vec<_>>();
+            count += expected.len();
+            assert_eq!(select_subset(&other, &definition), expected);
+        }
+    }
+    assert!(count > 0);
+}
+
+#[test]
 fn pairs() {
     let data = Fixture::SourceSerifPro.data();
     let base = Subset::from_code_points([0x20]);
@@ -114,7 +151,8 @@ fn pairs() {
         .iter()
         .map(|(url, _)| url.clone())
         .collect::<Vec<_>>();
-    let mut sorted = urls.clone();
+    // The patches of the features of the font, which are added automatically, follow.
+    let mut sorted = urls[..3].to_vec();
     sorted.sort();
 
     // The client selects the separate patch only when both segments are needed.

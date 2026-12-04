@@ -14,7 +14,7 @@ macro_rules! ok(($result:expr) => ($result.unwrap()));
 let path = "SourceSerifPro-Regular.otf";
 let font = ok!(std::fs::read(path));
 
-// Keep Basic Latin in the initial font, and put the rest into two patches.
+// Keep Basic Latin in the initial font, and put the rest into two segments.
 let base = Subset::from_code_points(0x20..0x7F);
 let segments = [
     Subset::from_code_points(0xA0..0x100),
@@ -27,7 +27,9 @@ let options = Options {
     ..Default::default()
 };
 let encoding = ok!(encode(&font, &base, &segments, &options));
-assert_eq!(encoding.patches.len(), 2);
+// The patches of the two segments are followed by those of the features that are not used by
+// default, such as old-style figures.
+assert_eq!(encoding.patches.len(), 11);
 assert_eq!(encoding.patches[0].0, "04.ifgk");
 
 // Extend the initial font with the first patch.
@@ -45,7 +47,9 @@ The encoder is at an early stage:
   design-space segments are not supported; the encoder fails on them.
 - The segments are to be given by the caller; they are not derived from the
   font.
-- Segments with feature tags are not supported; the encoder fails on them.
+- Segments combining code points and feature tags are not supported; the
+  encoder fails on them. Segments with feature tags alone are supported, and
+  one is added for each optional feature of the font that is not covered.
 
 ## Contribution
 

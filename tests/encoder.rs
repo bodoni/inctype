@@ -9,7 +9,7 @@ use inctype::patch::Map;
 use inctype::subset::Subset;
 use inctype::tape::Read;
 use inctype::template::Operation;
-use inctype::{Template, apply, encode};
+use inctype::{Encoding, Template, apply, encode};
 use opentype::Font;
 use opentype::postscript::compact1::FontSet;
 use opentype::tables::GlyphVariations;
@@ -77,6 +77,85 @@ fn conjuncts() {
 }
 
 #[test]
+fn features() {
+    let data = Fixture::Gingham.data();
+    let (base, segments) = segment(&data, 20);
+    let original = Glyphs::read(&data);
+    let ss01 = Tag(*b"ss01");
+
+    // A segment is added for the stylistic set, which turns glyph 28 into glyph 54, and the
+    // alternate is placed into a separate patch.
+    let options = Options {
+        pair_threshold: 0,
+        ..Default::default()
+    };
+    let encoding = ok!(encode(&data, &base, &segments, &options));
+    let map: Map = ok!(Cursor::new(table(&encoding.font, b"IFT ")).take());
+    assert!(map.entries.iter().any(|entry| entry.feature_tags == [ss01]));
+    assert!(Glyphs::read(&encoding.font).glyf[54].is_empty());
+
+    // The alternate is loaded only when the feature is requested along with the character.
+    let cmap: CharacterMapping = ok!(Cursor::new(table(&data, b"cmap")).take());
+    let mapping = ok!(ok!(cmap.select()).mapping::<u32>());
+    let code_point = ok!(mapping.iter().find(|(_, glyph_id)| **glyph_id == 28)).0;
+    let without = Subset::from_code_points([*code_point]);
+    let mut with = without.clone();
+    with.feature_tags.insert(ss01);
+    let select = |definition: &Subset| {
+        ok!(map.intersect(definition))
+            .into_iter()
+            .map(|index| encoding.patches[index].clone())
+            .collect::<Vec<_>>()
+    };
+    let font = ok!(apply(&encoding.font, &select(&without)));
+    assert!(Glyphs::read(&font).glyf[54].is_empty());
+    let font = ok!(apply(&encoding.font, &select(&with)));
+    let glyphs = Glyphs::read(&font);
+    assert_eq!(glyphs.glyf[28], original.glyf[28]);
+    assert_eq!(glyphs.glyf[54], original.glyf[54]);
+
+    // The alternate is small and is placed into the patch of the segment of the character by
+    // default.
+    let encoding = ok!(encode(&data, &base, &segments, &Options::default()));
+    let map: Map = ok!(Cursor::new(table(&encoding.font, b"IFT ")).take());
+    assert!(
+        map.entries
+            .iter()
+            .all(|entry| entry.feature_tags.is_empty())
+    );
+    let patches = ok!(map.intersect(&without))
+        .into_iter()
+        .map(|index| encoding.patches[index].clone())
+        .collect::<Vec<_>>();
+    let font = ok!(apply(&encoding.font, &patches));
+    assert_eq!(Glyphs::read(&font).glyf[54], original.glyf[54]);
+
+    // No segment is added for a feature that a given segment covers, which gives the same.
+    let mut other = segments.clone();
+    other.push(Subset {
+        feature_tags: [ss01].into(),
+        ..Default::default()
+    });
+    let count = |encoding: &Encoding| {
+        let map: Map = ok!(Cursor::new(table(&encoding.font, b"IFT ")).take());
+        map.entries
+            .iter()
+            .filter(|entry| entry.feature_tags == [ss01])
+            .count()
+    };
+    let one = ok!(encode(&data, &base, &segments, &options));
+    let other = ok!(encode(&data, &base, &other, &options));
+    assert_eq!(count(&one), 1);
+    assert_eq!(count(&other), 1);
+    assert_eq!(one.patches.len(), other.patches.len());
+
+    // A segment with both code points and feature tags is not supported.
+    let mut other = segments.clone();
+    other[0].feature_tags.insert(ss01);
+    assert!(encode(&data, &base, &other, &Options::default()).is_err());
+}
+
+#[test]
 fn pairs() {
     let data = Fixture::SourceSerifPro.data();
     let base = Subset::from_code_points([0x20]);
@@ -86,6 +165,14 @@ fn pairs() {
     ];
     let both = Subset::from_code_points([u32::from('f'), u32::from('i')]);
     let original = Glyphs::read(&data);
+    // The entries of the features of the font, which are added automatically, are left out.
+    let count = |data: &[u8]| {
+        let map: Map = ok!(Cursor::new(table(data, b"IFT ")).take());
+        map.entries
+            .iter()
+            .filter(|entry| entry.feature_tags.is_empty())
+            .count()
+    };
 
     // The ligature is placed into a separate patch whose entry requires both segments.
     let options = Options {
@@ -93,7 +180,7 @@ fn pairs() {
         ..Default::default()
     };
     let encoding = ok!(encode(&data, &base, &segments, &options));
-    assert_eq!(encoding.patches.len(), 3);
+    assert_eq!(count(&encoding.font), 3);
     let map: Map = ok!(Cursor::new(table(&encoding.font, b"IFT ")).take());
     assert!(map.entries[2].is_conjunctive());
     assert_eq!(ok!(map.intersect(&segments[0])), [0]);
@@ -111,7 +198,7 @@ fn pairs() {
 
     // The ligature is placed into the patch of one of the segments.
     let encoding = ok!(encode(&data, &base, &segments, &Options::default()));
-    assert_eq!(encoding.patches.len(), 2);
+    assert_eq!(count(&encoding.font), 2);
     let font = ok!(apply(&encoding.font, &encoding.patches));
     assert_eq!(Glyphs::read(&font), original);
 }
