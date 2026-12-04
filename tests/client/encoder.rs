@@ -31,6 +31,7 @@ struct Glyphs {
 #[test]
 fn apply_all() {
     for fixture in [
+        Fixture::CrimsonText,
         Fixture::Gingham,
         Fixture::HindMysuru,
         Fixture::KalniaGlaze,
@@ -173,6 +174,7 @@ fn pairs() {
 #[test]
 fn select_each() {
     for fixture in [
+        Fixture::CrimsonText,
         Fixture::Gingham,
         Fixture::HindMysuru,
         Fixture::KalniaGlaze,

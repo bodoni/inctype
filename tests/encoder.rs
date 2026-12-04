@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::io::Cursor;
 
 use inctype::encoder::Options;
-use inctype::patch::Map;
+use inctype::patch::{GlyphKeyed, Map};
 use inctype::subset::Subset;
 use inctype::tape::Read;
 use inctype::template::Operation;
@@ -74,6 +74,40 @@ fn conjuncts() {
         let with = Glyphs::read(&ok!(apply(&encoding.font, &patches)));
         assert_ne!(without, with);
     }
+}
+
+#[test]
+fn discretionary_ligatures() {
+    let data = Fixture::CrimsonText.data();
+    let (base, segments) = segment(&data, 20);
+    let original = Glyphs::read(&data);
+    let dlig = Tag(*b"dlig");
+
+    // The discretionary ligature, whose components belong to different segments, is placed into
+    // the patch of the feature, which is loaded whenever the feature is.
+    let encoding = ok!(encode(&data, &base, &segments, &Options::default()));
+    let map: Map = ok!(Cursor::new(table(&encoding.font, b"IFT ")).take());
+    let index = ok!(map.entries.iter().position(|entry| {
+        entry.feature_tags == [dlig]
+            && entry.code_points.is_none()
+            && entry.child_indices.is_empty()
+    }));
+    let patch: GlyphKeyed = ok!(Cursor::new(&encoding.patches[index].1).take());
+    let glyph_ids = ok!(patch.patches()).glyph_ids;
+    assert!(!glyph_ids.is_empty());
+    let initial = Glyphs::read(&encoding.font);
+    let font = ok!(apply(&encoding.font, &encoding.patches[index..(index + 1)]));
+    let glyphs = Glyphs::read(&font);
+    for glyph_id in glyph_ids {
+        let glyph_id = glyph_id as usize;
+        assert!(initial.glyf[glyph_id].is_empty());
+        assert_eq!(glyphs.glyf[glyph_id], original.glyf[glyph_id]);
+    }
+    let definition = Subset {
+        feature_tags: [dlig].into(),
+        ..Default::default()
+    };
+    assert_eq!(ok!(map.intersect(&definition)), [index]);
 }
 
 #[test]
@@ -206,6 +240,7 @@ fn pairs() {
 #[test]
 fn round_trip() {
     for fixture in [
+        Fixture::CrimsonText,
         Fixture::Gingham,
         Fixture::HindMysuru,
         Fixture::KalniaGlaze,

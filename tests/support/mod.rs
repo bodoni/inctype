@@ -17,6 +17,7 @@ macro_rules! ok(($result:expr) => ($result.unwrap()));
 
 #[derive(Clone, Copy)]
 pub enum Fixture {
+    CrimsonText,
     Gingham,
     HindMysuru,
     KalniaGlaze,
@@ -26,6 +27,7 @@ pub enum Fixture {
 impl Fixture {
     pub fn path(&self) -> std::path::PathBuf {
         let file_name = match *self {
+            Fixture::CrimsonText => "CrimsonText-Regular.ttf",
             Fixture::Gingham => "Gingham.ttf",
             Fixture::HindMysuru => "HindMysuru-Regular.ttf",
             Fixture::KalniaGlaze => "KalniaGlaze[wdth,wght].ttf",

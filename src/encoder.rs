@@ -335,6 +335,31 @@ impl Closure {
                 }
             }
         }
+        // The glyphs that cannot be reached without the features of a segment, which are needed
+        // when those features are loaded together with several other segments, are placed into
+        // the patch of that segment, which is loaded whenever the features are.
+        let mut everything = base.clone();
+        for segment in segments {
+            everything.extend(segment);
+        }
+        let reachable = self.glyphs(&everything)?;
+        for index in 0..segments.len() {
+            if !is_feature(&segments[index]) {
+                continue;
+            }
+            let mut definition = everything.clone();
+            definition.feature_tags.retain(|tag| {
+                base.feature_tags.contains(tag) || !segments[index].feature_tags.contains(tag)
+            });
+            let other = self.glyphs(&definition)?;
+            let glyph_ids = reachable
+                .iter()
+                .filter(|glyph_id| !assigned.contains(glyph_id) && !other.contains(glyph_id))
+                .copied()
+                .collect::<BTreeSet<_>>();
+            assigned.extend(glyph_ids.iter().copied());
+            partition[index].1.extend(glyph_ids);
+        }
         initial.extend(
             (0..self.glyph_count as GlyphID).filter(|glyph_id| !assigned.contains(glyph_id)),
         );
