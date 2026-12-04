@@ -43,9 +43,6 @@
 //!   and `CFF`. There is support for neither `CFF2` nor table-keyed patches, and
 //!   hence all other tables are kept whole in the initial font, and segments with
 //!   design-space segments are not supported; the encoder fails on them.
-//! - Segments combining code points and feature tags are not supported; the
-//!   encoder fails on them. Segments with feature tags alone are supported, and
-//!   one is added for each optional feature of the font that is not covered.
 
 #[macro_use(choices, flags, raise, table)]
 extern crate typeface;
