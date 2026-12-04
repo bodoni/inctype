@@ -15,18 +15,17 @@ let path = "SourceSerifPro-Regular.otf";
 let font = ok!(std::fs::read(path));
 
 // Keep Basic Latin in the initial font, and put the rest into two segments.
-let base = Subset::from_code_points(0x20..0x7F);
-let segments = [
-    Subset::from_code_points(0xA0..0x100),
-    Subset::from_code_points(0x100..0x180),
-];
-// Address each patch by its identifier followed by an extension.
-let template = Template::from_iter([Operation::ID32, Operation::Literal(".ifgk".into())]);
 let options = Options {
-    template,
+    base: Subset::from_code_points(0x20..0x7F),
+    segments: vec![
+        Subset::from_code_points(0xA0..0x100),
+        Subset::from_code_points(0x100..0x180),
+    ],
+    // Address each patch by its identifier followed by an extension.
+    template: Template::from_iter([Operation::ID32, Operation::Literal(".ifgk".into())]),
     ..Default::default()
 };
-let encoding = ok!(encode(&font, &base, &segments, &options));
+let encoding = ok!(encode(&font, &options));
 // The patches of the two segments are followed by those of the features that are not used by
 // default, such as old-style figures.
 assert_eq!(encoding.patches.len(), 11);

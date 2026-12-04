@@ -30,12 +30,11 @@ struct Glyphs {
 #[test]
 fn conjuncts() {
     let data = Fixture::HindMysuru.data();
-    let (base, segments) = segment(&data, 20);
     let options = Options {
         pair_threshold: 0,
-        ..Default::default()
+        ..segment(&data, 20)
     };
-    let encoding = ok!(encode(&data, &base, &segments, &options));
+    let encoding = ok!(encode(&data, &options));
     let map: Map = ok!(Cursor::new(table(&encoding.font, b"IFT ")).take());
 
     // The conjuncts formed by the consonants and the virama, which belong to different segments,
@@ -79,13 +78,12 @@ fn conjuncts() {
 #[test]
 fn discretionary_ligatures() {
     let data = Fixture::CrimsonText.data();
-    let (base, segments) = segment(&data, 20);
     let original = Glyphs::read(&data);
     let dlig = Tag(*b"dlig");
 
     // The discretionary ligature, whose components belong to different segments, is placed into
     // the patch of the feature, which is loaded whenever the feature is.
-    let encoding = ok!(encode(&data, &base, &segments, &Options::default()));
+    let encoding = ok!(encode(&data, &segment(&data, 20)));
     let map: Map = ok!(Cursor::new(table(&encoding.font, b"IFT ")).take());
     let index = ok!(map.entries.iter().position(|entry| {
         entry.feature_tags == [dlig]
@@ -113,7 +111,6 @@ fn discretionary_ligatures() {
 #[test]
 fn features() {
     let data = Fixture::Gingham.data();
-    let (base, segments) = segment(&data, 20);
     let original = Glyphs::read(&data);
     let ss01 = Tag(*b"ss01");
 
@@ -121,9 +118,9 @@ fn features() {
     // alternate is placed into a separate patch.
     let options = Options {
         pair_threshold: 0,
-        ..Default::default()
+        ..segment(&data, 20)
     };
-    let encoding = ok!(encode(&data, &base, &segments, &options));
+    let encoding = ok!(encode(&data, &options));
     let map: Map = ok!(Cursor::new(table(&encoding.font, b"IFT ")).take());
     assert!(map.entries.iter().any(|entry| entry.feature_tags == [ss01]));
     assert!(Glyphs::read(&encoding.font).glyf[54].is_empty());
@@ -150,7 +147,7 @@ fn features() {
 
     // The alternate is small and is placed into the patch of the segment of the character by
     // default.
-    let encoding = ok!(encode(&data, &base, &segments, &Options::default()));
+    let encoding = ok!(encode(&data, &segment(&data, 20)));
     let map: Map = ok!(Cursor::new(table(&encoding.font, b"IFT ")).take());
     assert!(
         map.entries
@@ -165,8 +162,8 @@ fn features() {
     assert_eq!(Glyphs::read(&font).glyf[54], original.glyf[54]);
 
     // No segment is added for a feature that a given segment covers, which gives the same.
-    let mut other = segments.clone();
-    other.push(Subset {
+    let mut other = options.clone();
+    other.segments.push(Subset {
         feature_tags: [ss01].into(),
         ..Default::default()
     });
@@ -177,23 +174,22 @@ fn features() {
             .filter(|entry| entry.feature_tags == [ss01])
             .count()
     };
-    let one = ok!(encode(&data, &base, &segments, &options));
-    let other = ok!(encode(&data, &base, &other, &options));
+    let one = ok!(encode(&data, &options));
+    let other = ok!(encode(&data, &other));
     assert_eq!(count(&one), 1);
     assert_eq!(count(&other), 1);
     assert_eq!(one.patches.len(), other.patches.len());
 
     // A segment with both code points and feature tags is not supported.
-    let mut other = segments.clone();
-    other[0].feature_tags.insert(ss01);
-    assert!(encode(&data, &base, &other, &Options::default()).is_err());
+    let mut other = segment(&data, 20);
+    other.segments[0].feature_tags.insert(ss01);
+    assert!(encode(&data, &other).is_err());
 }
 
 #[test]
 fn pairs() {
     let data = Fixture::SourceSerifPro.data();
-    let base = Subset::from_code_points([0x20]);
-    let segments = [
+    let segments = vec![
         Subset::from_code_points([u32::from('f')]),
         Subset::from_code_points([u32::from('i')]),
     ];
@@ -210,10 +206,12 @@ fn pairs() {
 
     // The ligature is placed into a separate patch whose entry requires both segments.
     let options = Options {
+        base: Subset::from_code_points([0x20]),
+        segments: segments.clone(),
         pair_threshold: 0,
         ..Default::default()
     };
-    let encoding = ok!(encode(&data, &base, &segments, &options));
+    let encoding = ok!(encode(&data, &options));
     assert_eq!(count(&encoding.font), 3);
     let map: Map = ok!(Cursor::new(table(&encoding.font, b"IFT ")).take());
     assert!(map.entries[2].is_conjunctive());
@@ -231,7 +229,11 @@ fn pairs() {
     assert_eq!(ok!(map.intersect(&both)), [1, 2]);
 
     // The ligature is placed into the patch of one of the segments.
-    let encoding = ok!(encode(&data, &base, &segments, &Options::default()));
+    let options = Options {
+        pair_threshold: Options::default().pair_threshold,
+        ..options
+    };
+    let encoding = ok!(encode(&data, &options));
     assert_eq!(count(&encoding.font), 2);
     let font = ok!(apply(&encoding.font, &encoding.patches));
     assert_eq!(Glyphs::read(&font), original);
@@ -247,17 +249,12 @@ fn round_trip() {
         Fixture::SourceSerifPro,
     ] {
         let data = fixture.data();
-        let (base, segments) = segment(&data, 20);
         let template = Template::from_iter([Operation::Literal("foo/".into()), Operation::ID32]);
-        let encoding = ok!(encode(
-            &data,
-            &base,
-            &segments,
-            &Options {
-                template,
-                ..Default::default()
-            }
-        ));
+        let options = Options {
+            template,
+            ..segment(&data, 20)
+        };
+        let encoding = ok!(encode(&data, &options));
 
         let initial = Glyphs::read(&encoding.font);
         let original = Glyphs::read(&data);
@@ -298,17 +295,12 @@ fn round_trip() {
 #[test]
 fn segments() {
     let data = Fixture::Gingham.data();
-    let (base, segments) = segment(&data, 7);
     let template = Template::from_iter([Operation::Literal("foo/".into()), Operation::ID32]);
-    let encoding = ok!(encode(
-        &data,
-        &base,
-        &segments,
-        &Options {
-            template,
-            ..Default::default()
-        }
-    ));
+    let options = Options {
+        template,
+        ..segment(&data, 7)
+    };
+    let encoding = ok!(encode(&data, &options));
     let map: Map = ok!(Cursor::new(table(&encoding.font, b"IFT ")).take());
     let original = Glyphs::read(&data);
 
@@ -317,7 +309,7 @@ fn segments() {
     let cmap: CharacterMapping = ok!(Cursor::new(table(&data, b"cmap")).take());
     let mapping = ok!(ok!(cmap.select()).mapping::<u32>());
     for (code_point, glyph_id) in mapping.iter() {
-        if base.code_points.contains(code_point) {
+        if options.base.code_points.contains(code_point) {
             continue;
         }
         let definition = Subset::from_code_points([*code_point]);
@@ -369,8 +361,8 @@ fn get<'l>(data: &'l [u8], tag: &[u8; 4]) -> Option<&'l [u8]> {
         .map(|record| &data[record.offset as usize..(record.offset + record.size) as usize])
 }
 
-// Split the code points of a font into a base and segments of a given size.
-fn segment(data: &[u8], size: usize) -> (Subset, Vec<Subset>) {
+// Return options with the code points of a font split into a base and segments of a given size.
+fn segment(data: &[u8], size: usize) -> Options {
     let cmap: CharacterMapping = ok!(Cursor::new(table(data, b"cmap")).take());
     let code_points = ok!(ok!(cmap.select()).mapping::<u32>())
         .into_keys()
@@ -378,12 +370,14 @@ fn segment(data: &[u8], size: usize) -> (Subset, Vec<Subset>) {
         .into_iter()
         .collect::<Vec<_>>();
     let (base, rest) = code_points.split_at(size.min(code_points.len()));
-    (
-        Subset::from_code_points(base.iter().copied()),
-        rest.chunks(size)
+    Options {
+        base: Subset::from_code_points(base.iter().copied()),
+        segments: rest
+            .chunks(size)
             .map(|chunk| Subset::from_code_points(chunk.iter().copied()))
             .collect(),
-    )
+        ..Default::default()
+    }
 }
 
 fn table<'l>(data: &'l [u8], tag: &[u8; 4]) -> &'l [u8] {

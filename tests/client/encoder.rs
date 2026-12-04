@@ -38,17 +38,12 @@ fn apply_all() {
         Fixture::SourceSerifPro,
     ] {
         let data = fixture.data();
-        let (base, segments) = segment(&data, 20);
         let template = Template::from_iter([Operation::Literal("foo/".into()), Operation::ID32]);
-        let encoding = ok!(encode(
-            &data,
-            &base,
-            &segments,
-            &Options {
-                template,
-                ..Default::default()
-            }
-        ));
+        let options = Options {
+            template,
+            ..segment(&data, 20)
+        };
+        let encoding = ok!(encode(&data, &options));
 
         // The client applies all the patches in one pass.
         let font = ok!(FontRef::new(&encoding.font));
@@ -100,12 +95,11 @@ fn apply_all() {
 #[test]
 fn features() {
     let data = Fixture::Gingham.data();
-    let (base, segments) = segment(&data, 20);
     let options = Options {
         pair_threshold: 0,
-        ..Default::default()
+        ..segment(&data, 20)
     };
-    let encoding = ok!(encode(&data, &base, &segments, &options));
+    let encoding = ok!(encode(&data, &options));
 
     // The client and the patch map select the same patches for each code point with and without
     // the stylistic set.
@@ -137,16 +131,16 @@ fn features() {
 #[test]
 fn pairs() {
     let data = Fixture::SourceSerifPro.data();
-    let base = Subset::from_code_points([0x20]);
-    let segments = [
-        Subset::from_code_points([u32::from('f')]),
-        Subset::from_code_points([u32::from('i')]),
-    ];
     let options = Options {
+        base: Subset::from_code_points([0x20]),
+        segments: vec![
+            Subset::from_code_points([u32::from('f')]),
+            Subset::from_code_points([u32::from('i')]),
+        ],
         pair_threshold: 0,
         ..Default::default()
     };
-    let encoding = ok!(encode(&data, &base, &segments, &options));
+    let encoding = ok!(encode(&data, &options));
     let urls = encoding
         .patches
         .iter()
@@ -181,17 +175,12 @@ fn select_each() {
         Fixture::SourceSerifPro,
     ] {
         let data = fixture.data();
-        let (base, segments) = segment(&data, 7);
         let template = Template::from_iter([Operation::Literal("foo/".into()), Operation::ID32]);
-        let encoding = ok!(encode(
-            &data,
-            &base,
-            &segments,
-            &Options {
-                template,
-                ..Default::default()
-            }
-        ));
+        let options = Options {
+            template,
+            ..segment(&data, 7)
+        };
+        let encoding = ok!(encode(&data, &options));
 
         // The client and the applier select the same patches for each code point.
         let font = ok!(FontRef::new(&encoding.font));
@@ -242,7 +231,8 @@ fn get<'l>(data: &'l [u8], tag: &[u8; 4]) -> Option<&'l [u8]> {
         .map(|record| &data[record.offset as usize..(record.offset + record.size) as usize])
 }
 
-fn segment(data: &[u8], size: usize) -> (Subset, Vec<Subset>) {
+// Return options with the code points of a font split into a base and segments of a given size.
+fn segment(data: &[u8], size: usize) -> Options {
     let cmap: CharacterMapping = ok!(Cursor::new(table(data, b"cmap")).take());
     let code_points = ok!(ok!(cmap.select()).mapping::<u32>())
         .into_keys()
@@ -250,12 +240,14 @@ fn segment(data: &[u8], size: usize) -> (Subset, Vec<Subset>) {
         .into_iter()
         .collect::<Vec<_>>();
     let (base, rest) = code_points.split_at(size.min(code_points.len()));
-    (
-        Subset::from_code_points(base.iter().copied()),
-        rest.chunks(size)
+    Options {
+        base: Subset::from_code_points(base.iter().copied()),
+        segments: rest
+            .chunks(size)
             .map(|chunk| Subset::from_code_points(chunk.iter().copied()))
             .collect(),
-    )
+        ..Default::default()
+    }
 }
 
 fn table<'l>(data: &'l [u8], tag: &[u8; 4]) -> &'l [u8] {

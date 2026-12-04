@@ -54,6 +54,10 @@ struct Partition<'l> {
 /// Options of the encoder.
 #[derive(Clone, Debug)]
 pub struct Options {
+    /// The subset definition covered by the initial font, which defaults to an empty one.
+    pub base: Subset,
+    /// The subset definitions turned into patches, which defaults to none.
+    pub segments: Vec<Subset>,
     /// The template of the URLs of the patches, which defaults to the identifier followed by
     /// `.ifgk`.
     pub template: template::Record,
@@ -73,12 +77,8 @@ pub struct Options {
 /// optional features of the font are added automatically. Glyphs needed only by two segments
 /// together, such as ligatures, are loaded when both are. The fully expanded font is equivalent to
 /// the original one.
-pub fn encode(
-    font: &[u8],
-    base: &Subset,
-    segments: &[Subset],
-    options: &Options,
-) -> Result<Encoding> {
+pub fn encode(font: &[u8], options: &Options) -> Result<Encoding> {
+    let (base, segments) = (&options.base, &options.segments);
     if segments
         .iter()
         .any(|segment| !segment.design_space_segments.is_empty())
@@ -93,7 +93,7 @@ pub fn encode(
             "found a segment with both code points and feature tags, which is not supported yet"
         );
     }
-    let compatibility_id = derive_compatibility_id(font, base, segments, options);
+    let compatibility_id = derive_compatibility_id(font, options);
     let mut font = Font::read(font)?;
     let closure = Closure::read(&font)?;
     let mut segments = segments.to_vec();
@@ -171,6 +171,8 @@ pub fn encode(
 impl Default for Options {
     fn default() -> Self {
         Self {
+            base: Default::default(),
+            segments: Default::default(),
             template: template::Record::from_iter([
                 template::Operation::ID32,
                 template::Operation::Literal(".ifgk".into()),
@@ -427,19 +429,14 @@ fn create_patch(
     GlyphKeyed::from_patches(compatibility_id, &patches, quality)?.to_bytes()
 }
 
-fn derive_compatibility_id(
-    font: &[u8],
-    base: &Subset,
-    segments: &[Subset],
-    options: &Options,
-) -> [u32; 4] {
+fn derive_compatibility_id(font: &[u8], options: &Options) -> [u32; 4] {
     // Two hashes with different prefixes give the 128 bits needed.
     let mut values = [0; 2];
     for (prefix, value) in values.iter_mut().enumerate() {
         let mut hasher = DefaultHasher::new();
         prefix.hash(&mut hasher);
         font.hash(&mut hasher);
-        for definition in std::iter::once(base).chain(segments) {
+        for definition in std::iter::once(&options.base).chain(&options.segments) {
             definition.code_points.hash(&mut hasher);
             definition.feature_tags.hash(&mut hasher);
         }

@@ -92,12 +92,13 @@ fn setup(data: &[u8]) -> Encoding {
     let segments = chunks
         .map(|chunk| Subset::from_code_points(chunk.iter().copied()))
         .collect::<Vec<_>>();
-    let template = Template::from_iter([Operation::ID32]);
     // Compress as fast as possible so that the encoder itself is measured.
     let options = Options {
-        template,
+        base,
+        segments,
+        template: Template::from_iter([Operation::ID32]),
         quality: 0,
         ..Default::default()
     };
-    ok!(encode(data, &base, &segments, &options))
+    ok!(encode(data, &options))
 }
