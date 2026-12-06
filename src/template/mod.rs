@@ -106,9 +106,7 @@ impl FromIterator<Operation> for Record {
     }
 }
 
-impl crate::walue::Read<'static> for Record {
-    type Parameter = usize;
-
+impl crate::walue::Read<usize> for Record {
     #[inline]
     fn read<T: crate::tape::Read>(tape: &mut T, size: usize) -> Result<Self> {
         Self::from_bytes(&tape.take_bytes(size)?)

@@ -43,7 +43,7 @@
 //!   design-space segments are not supported; the encoder fails on them.
 
 #[macro_use(choices, flags, raise, table)]
-extern crate typeface;
+extern crate bytewise;
 
 pub mod applier;
 pub mod bit_set;
@@ -54,7 +54,7 @@ pub mod template;
 
 mod font;
 
-pub use typeface::{Error, Result, tape, value, walue};
+pub use bytewise::{Error, Result, tape, value, walue};
 
 pub use applier::apply;
 pub use bit_set::Record as BitSet;

@@ -37,7 +37,7 @@ fn patches() {
 
     let mut tape = Cursor::new([&[0xFF, 0xFF], &*data].concat());
     ok!(tape.jump(2));
-    let other = ok!(tape.take_given::<Patches>(false));
+    let other = ok!(tape.take_given::<Patches, _>(false));
     assert_eq!(other.glyph_ids, patches.glyph_ids);
     assert_eq!(other.tags, patches.tags);
     assert_eq!(other.data, patches.data);
@@ -53,7 +53,7 @@ fn patches() {
     assert!(crate::walue::Write::to_bytes(&other, false).is_err());
     let data = ok!(crate::walue::Write::to_bytes(&other, true));
     assert_eq!(data[5..11], [0x00, 0x00, 0x02, 0x01, 0x00, 0x00]);
-    let other = ok!(Cursor::new(data).take_given::<Patches>(true));
+    let other = ok!(Cursor::new(data).take_given::<Patches, _>(true));
     assert_eq!(other.glyph_ids, [2, 0x10000]);
     assert_eq!(other.data, patches.data);
 }
@@ -70,14 +70,14 @@ fn patches_malformed() {
     let data = ok!(crate::walue::Write::to_bytes(&patches, false));
     assert!(
         Cursor::new(data.clone())
-            .take_given::<Patches>(false)
+            .take_given::<Patches, _>(false)
             .is_ok()
     );
 
     // The identifiers are not sorted.
     let mut other = data.clone();
     other[6] = 7;
-    assert!(Cursor::new(other).take_given::<Patches>(false).is_err());
+    assert!(Cursor::new(other).take_given::<Patches, _>(false).is_err());
     let mut other = patches.clone();
     other.glyph_ids = vec![7, 7];
     assert!(crate::walue::Write::to_bytes(&other, false).is_err());
@@ -91,12 +91,12 @@ fn patches_malformed() {
     // The offsets are not sorted.
     let mut other = data.clone();
     other[20] = 0;
-    assert!(Cursor::new(other).take_given::<Patches>(false).is_err());
+    assert!(Cursor::new(other).take_given::<Patches, _>(false).is_err());
 
     // The data are incomplete.
     let mut other = data.clone();
     other.pop();
-    assert!(Cursor::new(other).take_given::<Patches>(false).is_err());
+    assert!(Cursor::new(other).take_given::<Patches, _>(false).is_err());
 
     // The data do not match the glyphs and the tables.
     let mut other = patches.clone();

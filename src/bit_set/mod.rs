@@ -12,9 +12,9 @@ use crate::Result;
 table! {
     @define
     /// A sparse bit set.
-    pub Record { // Sparse Bit Set
-        header (u8     ), // header
-        data   (Vec<u8>), // treeData
+    pub struct Record { // Sparse Bit Set
+        header: u8,    // header
+        data: Vec<u8>, // treeData
     }
 }
 

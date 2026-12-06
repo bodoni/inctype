@@ -14,13 +14,13 @@ use crate::Result;
 table! {
     @define
     /// A glyph-keyed patch.
-    pub Table { // Glyph keyed patch
-        format                (Tag     ), // format
-        reserved              (u32     ), // reserved
-        flags                 (Flags   ), // flags
-        compatibility_id      ([u32; 4]), // compatibilityId
-        max_uncompressed_size (u32     ), // maxUncompressedLength
-        stream                (Vec<u8> ), // brotliStream
+    pub struct Table { // Glyph keyed patch
+        format: Tag,                // format
+        reserved: u32,              // reserved
+        flags: Flags,               // flags
+        compatibility_id: [u32; 4], // compatibilityId
+        max_uncompressed_size: u32, // maxUncompressedLength
+        stream: Vec<u8>,            // brotliStream
     }
 }
 
@@ -31,24 +31,24 @@ table! {
     /// The data are given for each table and, within each table, for each glyph. According to the
     /// specification, only `glyf`, `gvar`, `CFF`, and `CFF2` are patched, and other tables are
     /// ignored.
-    pub Patches { // GlyphPatches
-        glyph_count (u32         ), // glyphCount
-        table_count (u8          ), // tableCount
-        glyph_ids   (Vec<u32>    ), // glyphIds
-        tags        (Vec<Tag>    ), // tables
-        data        (Vec<Vec<u8>>), // glyphData
+    pub struct Patches { // GlyphPatches
+        glyph_count: u32,    // glyphCount
+        table_count: u8,     // tableCount
+        glyph_ids: Vec<u32>, // glyphIds
+        tags: Vec<Tag>,      // tables
+        data: Vec<Vec<u8>>,  // glyphData
     }
 }
 
 flags! {
     @define
     /// Glyph-keyed-patch flags.
-    pub Flags(u8) {
+    pub struct Flags(u8) {
         0b0000_0001 => has_wide_glyph_ids,
     }
 }
 
-flags!(@write pub Flags(u8));
+flags!(@write pub struct Flags(u8));
 
 const FORMAT: Tag = Tag(*b"ifgk");
 
@@ -155,9 +155,7 @@ impl Patches {
     }
 }
 
-impl crate::walue::Read<'static> for Patches {
-    type Parameter = bool;
-
+impl crate::walue::Read<bool> for Patches {
     fn read<T: crate::tape::Read>(tape: &mut T, wide: bool) -> Result<Self> {
         let position = tape.position()?;
         let glyph_count = tape.take::<u32>()?;
@@ -208,9 +206,7 @@ impl crate::walue::Read<'static> for Patches {
     }
 }
 
-impl crate::walue::Write<'static> for Patches {
-    type Parameter = bool;
-
+impl crate::walue::Write<bool> for Patches {
     /// Write the glyph patches.
     ///
     /// The data are written immediately after the offsets in the order of the latter, as the

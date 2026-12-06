@@ -8,7 +8,7 @@ pub use map::Table as Map;
 
 choices! {
     /// A patch format.
-    pub Format(u8) {
+    pub enum Format(u8) {
         1 => TableKeyedFull,
         2 => TableKeyedPartial,
         3 => GlyphKeyed,

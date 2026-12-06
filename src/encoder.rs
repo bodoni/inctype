@@ -198,15 +198,15 @@ impl Closure {
             _ => raise!("found no character-to-glyph mapping"),
         };
         let variations = cmap
-            .encodings
+            .records
             .iter()
-            .find_map(|encoding| match encoding {
+            .find_map(|record| match &*record.encoding {
                 encoding::Record::Format14(encoding) => Some(encoding.mapping::<u32>()),
                 _ => None,
             })
             .unwrap_or_default();
-        let glyf = match font.take_given::<GlyphMapping>(b"loca", (&head, &maxp))? {
-            Some(ref loca) => font.take_given::<GlyphData>(b"glyf", loca)?,
+        let glyf = match font.take_given::<GlyphMapping, _>(b"loca", (&head, &maxp))? {
+            Some(ref loca) => font.take_given::<GlyphData, _>(b"glyf", loca)?,
             _ => None,
         };
         Ok(Self {
@@ -232,7 +232,7 @@ impl Closure {
             feature_tags.extend(definition.feature_tags.iter().copied());
         }
         table
-            .features
+            .features()
             .headers
             .iter()
             .map(|header| header.tag)

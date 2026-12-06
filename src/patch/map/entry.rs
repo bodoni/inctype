@@ -13,26 +13,26 @@ table! {
     ///
     /// The fields other than the flags are present in the encoded form as prescribed by the
     /// flags.
-    pub Record { // Mapping Entry
-        flags                 (Flags                  ), // formatFlags
-        feature_count         (u8                     ), // featureCount
-        feature_tags          (Vec<Tag>               ), // featureTags
-        design_space_count    (u16                    ), // designSpaceCount
-        design_space_segments (Vec<segment::Record>   ), // designSpaceSegments
-        child_mode_and_count  (u8                     ), // childEntryMatchModeAndCount
-        child_indices         (Vec<u24>               ), // childEntryIndices
-        id_deltas             (Vec<u24>               ), // entryIdDelta
-        id_string_sizes       (Vec<u24>               ), // entryIdStringLength
-        patch_format          (Option<Format>         ), // patchFormat
-        bias                  (u32                    ), // bias
-        code_points           (Option<bit_set::Record>), // codePoints
+    pub struct Record { // Mapping Entry
+        flags: Flags,                                // formatFlags
+        feature_count: u8,                           // featureCount
+        feature_tags: Vec<Tag>,                      // featureTags
+        design_space_count: u16,                     // designSpaceCount
+        design_space_segments: Vec<segment::Record>, // designSpaceSegments
+        child_mode_and_count: u8,                    // childEntryMatchModeAndCount
+        child_indices: Vec<u24>,                     // childEntryIndices
+        id_deltas: Vec<u24>,                         // entryIdDelta
+        id_string_sizes: Vec<u24>,                   // entryIdStringLength
+        patch_format: Option<Format>,                // patchFormat
+        bias: u32,                                   // bias
+        code_points: Option<bit_set::Record>,        // codePoints
     }
 }
 
 flags! {
     @define
     /// Entry flags.
-    pub Flags(u8) {
+    pub struct Flags(u8) {
         0b0000_0001 => has_features,
         0b0000_0010 => has_children,
         0b0000_0100 => has_ids,
@@ -42,7 +42,7 @@ flags! {
     }
 }
 
-flags!(@write pub Flags(u8));
+flags!(@write pub struct Flags(u8));
 
 /// An entry identifier.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -67,9 +67,7 @@ impl Record {
     }
 }
 
-impl crate::walue::Read<'static> for Record {
-    type Parameter = bool;
-
+impl crate::walue::Read<bool> for Record {
     fn read<T: crate::tape::Read>(tape: &mut T, strings: bool) -> Result<Self> {
         let mut table = Self {
             flags: tape.take()?,

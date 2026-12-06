@@ -31,7 +31,7 @@ impl Font {
             tables.push((record.tag, tape.take_bytes(record.size as usize)?));
         }
         Ok(Self {
-            version: Tag::from(font.offsets.header.version),
+            version: Tag::from(font.offsets.version),
             tables,
         })
     }
@@ -52,10 +52,10 @@ impl Font {
     }
 
     #[inline]
-    pub fn take_given<'l, T: crate::walue::Read<'l>>(
+    pub fn take_given<T: crate::walue::Read<U>, U>(
         &self,
         tag: &[u8; 4],
-        parameter: T::Parameter,
+        parameter: U,
     ) -> Result<Option<T>> {
         self.get(tag)
             .map(|data| Cursor::new(data).take_given(parameter))
@@ -98,7 +98,7 @@ impl Font {
                     Some(value) => value,
                     _ => raise!("found no maximum profile"),
                 };
-                let loca = match self.take_given::<GlyphMapping>(b"loca", (&head, &maxp))? {
+                let loca = match self.take_given::<GlyphMapping, _>(b"loca", (&head, &maxp))? {
                     Some(value) => value,
                     _ => raise!("found no glyph-to-location mapping"),
                 };

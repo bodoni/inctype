@@ -20,35 +20,35 @@ table! {
     ///
     /// The entries carry the identifiers of string type if the offset to the string data is not
     /// zero and the identifiers of integer type otherwise.
-    pub Table { // Patch Map Table
-        format           (u8         ), // format
-        reserved         (u24        ), // reserved
-        flags            (Flags      ), // flags
-        compatibility_id ([u32; 4]   ), // compatibilityId
-        patch_format     (Format     ), // defaultPatchFormat
-        entry_count      (u24        ), // entryCount
-        entry_offset     (u32        ), // entries
-        string_offset    (u32        ), // entryIdStringData
-        template_size    (u16        ), // urlTemplateLength
-        template         (Vec<u8>    ), // urlTemplate
-        cff_offset       (Option<u32>), // cffCharStringsOffset
-        cff2_offset      (Option<u32>), // cff2CharStringsOffset
+    pub struct Table { // Patch Map Table
+        format: u8,                 // format
+        reserved: u24,              // reserved
+        flags: Flags,               // flags
+        compatibility_id: [u32; 4], // compatibilityId
+        patch_format: Format,       // defaultPatchFormat
+        entry_count: u24,           // entryCount
+        entry_offset: u32,          // entries
+        string_offset: u32,         // entryIdStringData
+        template_size: u16,         // urlTemplateLength
+        template: Vec<u8>,          // urlTemplate
+        cff_offset: Option<u32>,    // cffCharStringsOffset
+        cff2_offset: Option<u32>,   // cff2CharStringsOffset
 
-        entries     (Vec<entry::Record>),
-        string_data (Vec<u8>           ),
+        entries: Vec<entry::Record>,
+        string_data: Vec<u8>,
     }
 }
 
 flags! {
     @define
     /// Patch-map flags.
-    pub Flags(u8) {
+    pub struct Flags(u8) {
         0b0000_0001 => has_cff_offset,
         0b0000_0010 => has_cff2_offset,
     }
 }
 
-flags!(@write pub Flags(u8));
+flags!(@write pub struct Flags(u8));
 
 impl Table {
     /// Return the identifiers of each entry.
@@ -205,7 +205,7 @@ impl crate::value::Read for Table {
         let mut entries = vec![];
         let mut string_size: u64 = 0;
         for i in 0..entry_count.0 {
-            let entry = tape.take_given::<entry::Record>(string_offset > 0)?;
+            let entry = tape.take_given::<entry::Record, _>(string_offset > 0)?;
             if entry.child_indices.iter().any(|index| index.0 >= i) {
                 raise!("found a malformed entry in the patch map");
             }
