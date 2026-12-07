@@ -23,7 +23,7 @@ fn patches() {
             glyph_id += 1 + next(if wide { 5000 } else { 1000 });
         }
         if wide {
-            glyph_ids.push(0x10000 + next(0xFF0000));
+            glyph_ids.push(0x10000 + next(0xff0000));
         }
         let tags = [b"CFF ", b"CFF2", b"glyf", b"gvar"]
             .into_iter()

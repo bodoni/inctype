@@ -29,13 +29,13 @@ fn patches() {
         0x00, 0x02, 0x00, 0x07, // glyphIds
         b'g', b'l', b'y', b'f', b'g', b'v', b'a', b'r', // tables
         0x00, 0x00, 0x00, 0x25, 0x00, 0x00, 0x00, 0x28, // glyphDataOffsets
-        0x00, 0x00, 0x00, 0x2C, 0x00, 0x00, 0x00, 0x2C, // glyphDataOffsets
-        0x00, 0x00, 0x00, 0x2E, // glyphDataOffsets
+        0x00, 0x00, 0x00, 0x2c, 0x00, 0x00, 0x00, 0x2c, // glyphDataOffsets
+        0x00, 0x00, 0x00, 0x2e, // glyphDataOffsets
         b'a', b'b', b'c', b'd', b'e', b'f', b'g', b'h', b'i', // glyphData
     ];
     assert_eq!(ok!(crate::walue::Write::to_bytes(&patches, false)), data);
 
-    let mut tape = Cursor::new([&[0xFF, 0xFF], &*data].concat());
+    let mut tape = Cursor::new([&[0xff, 0xff], &*data].concat());
     ok!(tape.jump(2));
     let other = ok!(tape.take_given::<Patches, _>(false));
     assert_eq!(other.glyph_ids, patches.glyph_ids);
@@ -124,7 +124,7 @@ fn read() {
         data[9..25],
         [0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 4]
     );
-    assert_eq!(data[25..29], [0, 0, 0x04, 0x6E]);
+    assert_eq!(data[25..29], [0, 0, 0x04, 0x6e]);
 
     let other = ok!(Cursor::new(data.clone()).take::<Table>());
     assert_eq!(other.compatibility_id, [1, 2, 3, 4]);

@@ -379,7 +379,7 @@ fn create_conjunctive_entry(children: &[usize]) -> Result<entry::Record> {
     entry.set_conjunctive();
     for child in children {
         match u32::try_from(*child) {
-            Ok(value) if value <= 0xFFFFFF => entry.child_indices.push(u24(value)),
+            Ok(value) if value <= 0xffffff => entry.child_indices.push(u24(value)),
             _ => raise!("found too many entries in the patch map"),
         }
     }

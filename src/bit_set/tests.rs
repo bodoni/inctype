@@ -14,13 +14,13 @@ const EXAMPLES: &[(&[u32], u32, &[u8])] = &[
     (
         &[2, 33, 323],
         8,
-        &[0x0E, 0x21, 0x11, 0x01, 0x04, 0x02, 0x08],
+        &[0x0e, 0x21, 0x11, 0x01, 0x04, 0x02, 0x08],
     ),
     (&[], 2, &[0x00]),
     (
         &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17],
         4,
-        &[0x0D, 0x03, 0x31],
+        &[0x0d, 0x03, 0x31],
     ),
 ];
 
@@ -32,7 +32,7 @@ fn from_values() {
     }
 
     assert!(Record::from_values([1], 16).is_err());
-    assert!(Record::from_values([0x7FFF_FFFF], 2).is_ok());
+    assert!(Record::from_values([0x7fff_ffff], 2).is_ok());
     assert!(Record::from_values([0x8000_0000], 2).is_err());
 
     let mut source = random::default(42);
@@ -54,7 +54,7 @@ fn from_values() {
 
                 let mut data = ok!(table.to_bytes());
                 let size = data.len();
-                data.push(0xFF);
+                data.push(0xff);
                 let mut tape = Cursor::new(data);
                 let other = ok!(tape.take::<Record>());
                 assert_eq!(tape.position() as usize, size);
@@ -68,7 +68,7 @@ fn from_values() {
 #[test]
 fn read() {
     for (_, branch_factor, data) in EXAMPLES.iter().copied() {
-        let mut tape = Cursor::new([data, &[0xFF, 0xFF]].concat());
+        let mut tape = Cursor::new([data, &[0xff, 0xff]].concat());
         let table = ok!(tape.take::<Record>());
         assert_eq!(tape.position() as usize, data.len());
         assert_eq!(table.branch_factor(), branch_factor);
@@ -78,7 +78,7 @@ fn read() {
 
     // The data are incomplete.
     assert!(
-        Cursor::new(vec![0x0E, 0x21, 0x11, 0x01, 0x04, 0x02])
+        Cursor::new(vec![0x0e, 0x21, 0x11, 0x01, 0x04, 0x02])
             .take::<Record>()
             .is_err()
     );
@@ -107,21 +107,21 @@ fn values() {
     }
 
     // The values that are larger than the largest code point are ignored.
-    let table = ok!(Record::from_values([0, 0x10FFFF, 0x110000], 4));
-    assert_eq!(ok!(table.values(0)), [0, 0x10FFFF].into());
+    let table = ok!(Record::from_values([0, 0x10ffff, 0x110000], 4));
+    assert_eq!(ok!(table.values(0)), [0, 0x10ffff].into());
     assert_eq!(ok!(table.values(1)), [1].into());
     let table = Record {
         header: 0b0001_1111,
         data: vec![0, 0, 0, 0],
     };
-    let values = ok!(table.values(0x10FFF0));
+    let values = ok!(table.values(0x10fff0));
     assert_eq!(values.len(), 16);
-    assert_eq!(values.first(), Some(&0x10FFF0));
-    assert_eq!(values.last(), Some(&0x10FFFF));
+    assert_eq!(values.first(), Some(&0x10fff0));
+    assert_eq!(values.last(), Some(&0x10ffff));
 
     // The data are incomplete.
     let table = Record {
-        header: 0x0E,
+        header: 0x0e,
         data: vec![0x21, 0x11, 0x01, 0x04, 0x02],
     };
     assert!(table.values(0).is_err());

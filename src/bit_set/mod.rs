@@ -20,7 +20,7 @@ table! {
 
 const BRANCH_FACTORS: [u32; 4] = [2, 4, 8, 32];
 const MAXIMUM_HEIGHTS: [u32; 4] = [31, 16, 11, 7];
-const MAXIMUM_VALUE: u64 = 0x10FFFF;
+const MAXIMUM_VALUE: u64 = 0x10ffff;
 
 impl Record {
     /// Create an instance given values and a branch factor.

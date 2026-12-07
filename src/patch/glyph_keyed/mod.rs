@@ -69,7 +69,7 @@ impl Table {
         // when they do not fit otherwise, and the largest size of the decompressed data is the
         // exact one. That encoder also refuses to create a patch without any glyphs, which the
         // specification does not forbid, and which is allowed here.
-        let wide = patches.glyph_ids.iter().any(|value| *value > 0xFFFF);
+        let wide = patches.glyph_ids.iter().any(|value| *value > 0xffff);
         let data = crate::walue::Write::to_bytes(patches, wide)?;
         let max_uncompressed_size = match u32::try_from(data.len()) {
             Ok(value) => value,
@@ -230,7 +230,7 @@ impl crate::walue::Write<bool> for Patches {
         {
             raise!("found unsorted glyphs or tables in the glyph-keyed patch");
         }
-        let limit = if wide { 0xFFFFFF } else { 0xFFFF };
+        let limit = if wide { 0xffffff } else { 0xffff };
         if self.glyph_ids.iter().any(|value| *value > limit) {
             raise!("found too large a glyph identifier in the glyph-keyed patch");
         }

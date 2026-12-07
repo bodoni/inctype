@@ -97,7 +97,7 @@ fn integers() {
                 flags: entry::Flags(0b0000_1110),
                 child_mode_and_count: 0b1000_0000,
                 child_indices: vec![u24(0), u24(1)],
-                id_deltas: vec![u24(0xFFFFF9), u24(20)],
+                id_deltas: vec![u24(0xfffff9), u24(20)],
                 patch_format: Some(Format::TableKeyedFull),
                 ..Default::default()
             },
@@ -200,7 +200,7 @@ fn random() {
                         if more {
                             delta += if delta < 0 { -1 } else { 1 };
                         }
-                        entry.id_deltas.push(u24(delta as u32 & 0xFFFFFF));
+                        entry.id_deltas.push(u24(delta as u32 & 0xffffff));
                         last = id;
                     }
                 }
@@ -213,8 +213,8 @@ fn random() {
                 let values = (0..count).map(|_| next(limit)).collect::<BTreeSet<_>>();
                 let (bits, limit) = [
                     (0b0001_0000, 0),
-                    (0b0010_0000, 0xFFFF),
-                    (0b0011_0000, 0xFFFFFF),
+                    (0b0010_0000, 0xffff),
+                    (0b0011_0000, 0xffffff),
                 ][next(3) as usize];
                 flags |= bits;
                 entry.bias = (*ok!(values.first())).min(limit);

@@ -22,14 +22,14 @@ fn integers() {
         0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x04, // compatibilityId
         0x03, // defaultPatchFormat
         0x00, 0x00, 0x04, // entryCount
-        0x00, 0x00, 0x00, 0x2D, // entries
+        0x00, 0x00, 0x00, 0x2d, // entries
         0x00, 0x00, 0x00, 0x00, // entryIdStringData
         0x00, 0x06, // urlTemplateLength
         0x04, b'f', b'o', b'o', b'/', 0x80, // urlTemplate
         0x00, 0x00, 0x12, 0x34, // cffCharStringsOffset
 
         0b0001_0000, // formatFlags
-        0x0D, 0x03, 0x31, // codePoints
+        0x0d, 0x03, 0x31, // codePoints
 
         0b0010_0101, // formatFlags
         0x01, // featureCount
@@ -39,19 +39,19 @@ fn integers() {
         0x00, 0x64, 0x00, 0x00, 0x03, 0x84, 0x00, 0x00, // designSpaceSegments
         0x00, 0x00, 0x04, // entryIdDelta
         0x00, 0x41, // bias
-        0x0D, 0x03, 0x31, // codePoints
+        0x0d, 0x03, 0x31, // codePoints
 
         0b0100_1110, // formatFlags
         0x82, // childEntryMatchModeAndCount
         0x00, 0x00, 0x00, 0x00, 0x00, 0x01, // childEntryIndices
-        0xFF, 0xFF, 0xF9, 0x00, 0x00, 0x14, // entryIdDelta
+        0xff, 0xff, 0xf9, 0x00, 0x00, 0x14, // entryIdDelta
         0x01, // patchFormat
 
         0b0011_0000, // formatFlags
         0x01, 0x00, 0x00, // bias
-        0x0E, 0x21, 0x11, 0x01, 0x04, 0x02, 0x08, // codePoints
+        0x0e, 0x21, 0x11, 0x01, 0x04, 0x02, 0x08, // codePoints
     ];
-    let mut tape = Cursor::new([&[0xFF, 0xFF], &*data].concat());
+    let mut tape = Cursor::new([&[0xff, 0xff], &*data].concat());
     ok!(tape.jump(2));
     let table = ok!(tape.take::<Table>());
     assert_eq!(tape.position() as usize, 2 + data.len());
@@ -88,7 +88,7 @@ fn integers() {
     assert!(entry.flags.is_ignored());
     assert!(entry.is_conjunctive());
     assert_eq!(entry.child_indices, [u24(0), u24(1)]);
-    assert_eq!(entry.id_deltas, [u24(0xFFFFF9), u24(0x14)]);
+    assert_eq!(entry.id_deltas, [u24(0xfffff9), u24(0x14)]);
     assert_eq!(entry.patch_format, Some(Format::TableKeyedFull));
     assert!(entry.code_points.is_none());
 
@@ -209,7 +209,7 @@ fn malformed() {
 
     // The identifier is negative.
     let mut other = data.clone();
-    other[37..40].copy_from_slice(&[0xFF, 0xFF, 0xFC]);
+    other[37..40].copy_from_slice(&[0xff, 0xff, 0xfc]);
     let table = ok!(Cursor::new(other).take::<Table>());
     assert!(table.ids().is_err());
 

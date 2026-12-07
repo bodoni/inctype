@@ -15,9 +15,9 @@
 //!
 //! // Keep Basic Latin in the initial font, and put the rest into two segments.
 //! let options = Options {
-//!     base: Subset::from_code_points(0x20..0x7F),
+//!     base: Subset::from_code_points(0x20..0x7f),
 //!     segments: vec![
-//!         Subset::from_code_points(0xA0..0x100),
+//!         Subset::from_code_points(0xa0..0x100),
 //!         Subset::from_code_points(0x100..0x180),
 //!     ],
 //!     // Address each patch by its identifier followed by an extension.

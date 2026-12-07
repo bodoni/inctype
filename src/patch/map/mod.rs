@@ -64,7 +64,7 @@ impl Table {
                 }
                 let mut inner = Vec::with_capacity(entry.id_string_sizes.len());
                 for size in entry.id_string_sizes.iter() {
-                    let size = (size.0 & 0x7FFFFF) as usize;
+                    let size = (size.0 & 0x7fffff) as usize;
                     last = match self.string_data.get(position..position + size) {
                         Some(value) => value,
                         _ => raise!("found a malformed entry identifier in the patch map"),
@@ -212,7 +212,7 @@ impl crate::value::Read for Table {
             string_size += entry
                 .id_string_sizes
                 .iter()
-                .map(|size| (size.0 & 0x7FFFFF) as u64)
+                .map(|size| (size.0 & 0x7fffff) as u64)
                 .sum::<u64>();
             entries.push(entry);
         }
@@ -253,7 +253,7 @@ impl crate::value::Write for Table {
     /// immediately after the entries. The counts, the sizes, and the offsets are regenerated.
     fn write<T: crate::tape::Write>(&self, tape: &mut T) -> Result<()> {
         let entry_count = match u32::try_from(self.entries.len()) {
-            Ok(value) if value <= 0xFFFFFF => u24(value),
+            Ok(value) if value <= 0xffffff => u24(value),
             _ => raise!("found too many entries in the patch map"),
         };
         let template_size = match u16::try_from(self.template.len()) {
