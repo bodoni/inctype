@@ -152,7 +152,7 @@ fn features() {
     assert!(
         map.entries
             .iter()
-            .all(|entry| entry.feature_tags.is_empty())
+            .all(|entry| entry.feature_tags.is_empty()),
     );
     let patches = ok!(map.intersect(&without))
         .into_iter()

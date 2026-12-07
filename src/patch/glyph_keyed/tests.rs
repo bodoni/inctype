@@ -71,7 +71,7 @@ fn patches_malformed() {
     assert!(
         Cursor::new(data.clone())
             .take_given::<Patches, _>(false)
-            .is_ok()
+            .is_ok(),
     );
 
     // The identifiers are not sorted.
@@ -122,7 +122,7 @@ fn read() {
     assert_eq!(&data[..9], b"ifgk\0\0\0\0\x01");
     assert_eq!(
         data[9..25],
-        [0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 4]
+        [0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 4],
     );
     assert_eq!(data[25..29], [0, 0, 0x04, 0x6e]);
 

@@ -80,18 +80,18 @@ fn read() {
     assert!(
         Cursor::new(vec![0x0e, 0x21, 0x11, 0x01, 0x04, 0x02])
             .take::<Record>()
-            .is_err()
+            .is_err(),
     );
     // The height is larger than what is allowed for the branch factor.
     assert!(
         Cursor::new(vec![0b0010_0011, 0, 0, 0, 0])
             .take::<Record>()
-            .is_err()
+            .is_err(),
     );
     assert!(
         Cursor::new(vec![0b0001_1111, 0, 0, 0, 0])
             .take::<Record>()
-            .is_ok()
+            .is_ok(),
     );
 }
 

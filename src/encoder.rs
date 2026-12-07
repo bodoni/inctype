@@ -90,7 +90,7 @@ pub fn encode(font: &[u8], options: &Options) -> Result<Encoding> {
         .any(|segment| !segment.code_points.is_empty() && !segment.feature_tags.is_empty())
     {
         raise!(
-            "found a segment with both code points and feature tags, which is not supported yet"
+            "found a segment with both code points and feature tags, which is not supported yet",
         );
     }
     let compatibility_id = derive_compatibility_id(font, options);
