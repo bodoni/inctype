@@ -16,8 +16,8 @@ exclude = ["tests/fixtures/*"]
 brotli = "9"
 data-encoding = "2"
 bytewise = "0.8.2"
-opentype = "0.46"
-truetype = "0.54"
+opentype = "0.48"
+truetype = "0.56"
 
 [dev-dependencies]
 incremental-font-transfer = { version = "0.11", default-features = false, features = ["rust-brotli"] }

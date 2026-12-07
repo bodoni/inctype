@@ -501,7 +501,7 @@ fn normalize_cff(font: &mut Font) -> Result<Option<u32>> {
     let set: FontSet = Cursor::new(data).take()?;
     let data = set.to_bytes()?;
     let operations = FontSet::operations(&mut Cursor::new(&data))?;
-    let offset = match operations[0].get(Operator::CharStrings) {
+    let offset = match operations[0].get(Operator::CharacterStrings) {
         Some([Number::Integer(offset)]) => *offset as u32,
         _ => raise!("found no offset to the charstrings in the CFF table"),
     };
