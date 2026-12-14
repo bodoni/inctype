@@ -2,23 +2,21 @@
 //!
 //! [1]: https://www.w3.org/TR/IFT/#encoding
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::Cursor;
 
 use opentype::postscript::compact1::{FontSet, Number, Operator};
-use opentype::tables::{ColorGlyphs, GlyphSubstitution};
-use truetype::tables::character_mapping::encoding;
-use truetype::tables::{CharacterMapping, FontHeader, GlyphData, GlyphMapping, MaximumProfile};
 use truetype::tape::Read;
 use truetype::{GlyphID, Tag, u24};
 
 use crate::bit_set;
+use crate::closure::Closure;
 use crate::font::{Font, GLYPH_TAGS};
 use crate::patch::glyph_keyed::Patches;
 use crate::patch::map::entry;
 use crate::patch::{Format, GlyphKeyed, Map};
-use crate::subset::{DEFAULT_FEATURE_TAGS, Subset};
+use crate::subset::Subset;
 use crate::value::Write;
 use crate::{Result, template, value};
 
@@ -29,17 +27,6 @@ pub struct Encoding {
     pub font: Vec<u8>,
     /// The patches with their URLs.
     pub patches: Vec<(String, Vec<u8>)>,
-}
-
-// The tables needed for computing the glyphs of a subset definition.
-struct Closure {
-    glyph_count: usize,
-    mapping: HashMap<u32, GlyphID>,
-    variations: HashMap<(u32, u32), GlyphID>,
-    gsub: Option<GlyphSubstitution>,
-    feature_tags: BTreeSet<Tag>,
-    colr: Option<ColorGlyphs>,
-    glyf: Option<GlyphData>,
 }
 
 // The glyphs of the initial font, those of each segment in addition to the base, and those
@@ -184,42 +171,6 @@ impl Default for Options {
 }
 
 impl Closure {
-    fn read(font: &Font) -> Result<Self> {
-        let head = match font.take::<FontHeader>(b"head")? {
-            Some(value) => value,
-            _ => raise!("found no font header"),
-        };
-        let maxp = match font.take::<MaximumProfile>(b"maxp")? {
-            Some(value) => value,
-            _ => raise!("found no maximum profile"),
-        };
-        let cmap = match font.take::<CharacterMapping>(b"cmap")? {
-            Some(value) => value,
-            _ => raise!("found no character-to-glyph mapping"),
-        };
-        let variations = cmap
-            .records
-            .iter()
-            .find_map(|record| match &*record.encoding {
-                encoding::Record::Format14(encoding) => Some(encoding.mapping::<u32>()),
-                _ => None,
-            })
-            .unwrap_or_default();
-        let glyf = match font.take_given::<GlyphMapping, _>(b"loca", (&head, &maxp))? {
-            Some(ref loca) => font.take_given::<GlyphData, _>(b"glyf", loca)?,
-            _ => None,
-        };
-        Ok(Self {
-            glyph_count: maxp.glyph_count(),
-            mapping: cmap.select()?.mapping::<u32>()?,
-            variations,
-            gsub: font.take(b"GSUB")?,
-            feature_tags: DEFAULT_FEATURE_TAGS.into_iter().collect(),
-            colr: font.take(b"COLR")?,
-            glyf,
-        })
-    }
-
     // Return a segment for each feature of GSUB that is neither a default one nor among the feature
     // tags of the base or of the segments.
     fn feature_segments(&self, base: &Subset, segments: &[Subset]) -> Vec<Subset> {
@@ -244,49 +195,6 @@ impl Closure {
                 ..Default::default()
             })
             .collect()
-    }
-
-    // Return the glyphs of the code points, including the variation sequences, closed over GSUB
-    // given the default features and those of the definition, COLR, and composite glyphs.
-    fn glyphs(&self, definition: &Subset) -> Result<BTreeSet<GlyphID>> {
-        let mut glyph_ids = BTreeSet::from([0]);
-        for code_point in definition.code_points.iter() {
-            if let Some(glyph_id) = self.mapping.get(code_point) {
-                glyph_ids.insert(*glyph_id);
-            }
-        }
-        for ((code_point, selector), glyph_id) in self.variations.iter() {
-            if definition.code_points.contains(code_point)
-                && definition.code_points.contains(selector)
-            {
-                glyph_ids.insert(*glyph_id);
-            }
-        }
-        let mut feature_tags = self.feature_tags.clone();
-        feature_tags.extend(definition.feature_tags.iter().copied());
-        loop {
-            let mut next = glyph_ids.clone();
-            if let Some(ref table) = self.gsub {
-                next = table.closure_given(&next, &feature_tags);
-            }
-            if let Some(ref table) = self.colr {
-                next = table.closure(&next);
-            }
-            if let Some(ref table) = self.glyf {
-                next = table.closure(&next);
-            }
-            if next == glyph_ids {
-                break;
-            }
-            glyph_ids = next;
-        }
-        if glyph_ids
-            .iter()
-            .any(|glyph_id| *glyph_id as usize >= self.glyph_count)
-        {
-            raise!("found a glyph beyond the maximum profile");
-        }
-        Ok(glyph_ids)
     }
 
     fn partition<'l>(&self, base: &Subset, segments: &'l [Subset]) -> Result<Partition<'l>> {

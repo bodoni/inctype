@@ -35,6 +35,24 @@
 //! assert!(font.len() > encoding.font.len());
 //! ```
 //!
+//! A font can also be subset on its own:
+//!
+//! ```
+//! use inctype::subsetter::Options;
+//! use inctype::{Subset, subset};
+//!
+//! macro_rules! ok(($result:expr) => ($result.unwrap()));
+//!
+//! let path = "SourceSerifPro-Regular.otf";
+//! # let path = "tests/fixtures/SourceSerifPro-Regular.otf";
+//! let font = ok!(std::fs::read(path));
+//!
+//! // Keep Basic Latin, and give the glyphs kept consecutive identifiers.
+//! let definition = Subset::from_code_points(0x20..0x7f);
+//! let subset = ok!(subset(&font, &definition, &Options { renumber: true }));
+//! assert!(subset.len() < font.len() / 2);
+//! ```
+//!
 //! ## Limitations
 //!
 //! - Only glyph-keyed patches are produced, covering `glyf` with `loca`, `gvar`,
@@ -50,8 +68,10 @@ pub mod bit_set;
 pub mod encoder;
 pub mod patch;
 pub mod subset;
+pub mod subsetter;
 pub mod template;
 
+mod closure;
 mod font;
 
 pub use bytewise::{Error, Result, tape, value, walue};
@@ -60,4 +80,5 @@ pub use applier::apply;
 pub use bit_set::Record as BitSet;
 pub use encoder::{Encoding, encode};
 pub use subset::Subset;
+pub use subsetter::subset;
 pub use template::Record as Template;

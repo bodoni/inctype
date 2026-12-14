@@ -20,6 +20,7 @@ opentype = "0.49"
 truetype = "0.57"
 
 [dev-dependencies]
+harfrust = "0.16"
 incremental-font-transfer = { version = "0.11", default-features = false, features = ["rust-brotli"] }
 random = "0.14"
 read-fonts = "0.47"

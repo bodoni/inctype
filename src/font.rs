@@ -62,6 +62,10 @@ impl Font {
             .transpose()
     }
 
+    pub fn remove(&mut self, tag: &[u8; 4]) {
+        self.tables.retain(|(other, _)| other != tag);
+    }
+
     pub fn set(&mut self, tag: &[u8; 4], data: Vec<u8>) {
         match self.tables.iter_mut().find(|(other, _)| other == tag) {
             Some((_, value)) => *value = data,

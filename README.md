@@ -36,6 +36,23 @@ let font = ok!(apply(&encoding.font, &encoding.patches[..1]));
 assert!(font.len() > encoding.font.len());
 ```
 
+A font can also be subset on its own:
+
+```rust
+use inctype::subsetter::Options;
+use inctype::{Subset, subset};
+
+macro_rules! ok(($result:expr) => ($result.unwrap()));
+
+let path = "SourceSerifPro-Regular.otf";
+let font = ok!(std::fs::read(path));
+
+// Keep Basic Latin, and give the glyphs kept consecutive identifiers.
+let definition = Subset::from_code_points(0x20..0x7f);
+let subset = ok!(subset(&font, &definition, &Options { renumber: true }));
+assert!(subset.len() < font.len() / 2);
+```
+
 ## Limitations
 
 - Only glyph-keyed patches are produced, covering `glyf` with `loca`, `gvar`,
