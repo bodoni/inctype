@@ -11,8 +11,8 @@ mod tests;
 use truetype::u24;
 
 use crate::Result;
+use crate::definition::Definition;
 use crate::patch::Format;
-use crate::subset::Subset;
 
 table! {
     @define
@@ -112,7 +112,7 @@ impl Table {
     ///
     /// The entries marked as ignored are excluded, but they do take part in the evaluation of
     /// the entries that refer to them as children.
-    pub fn intersect(&self, definition: &Subset) -> Result<Vec<usize>> {
+    pub fn intersect(&self, definition: &Definition) -> Result<Vec<usize>> {
         let mut values = Vec::with_capacity(self.entries.len());
         for (index, entry) in self.entries.iter().enumerate() {
             // The specification prescribes that a set of the entry intersects the corresponding

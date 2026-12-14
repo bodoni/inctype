@@ -4,9 +4,9 @@ mod support;
 use std::collections::BTreeSet;
 use std::io::Cursor;
 
+use inctype::definition::Definition;
 use inctype::encoder::Options;
 use inctype::patch::{GlyphKeyed, Map};
-use inctype::subset::Subset;
 use inctype::tape::Read;
 use inctype::template::Operation;
 use inctype::{Encoding, Template, apply, encode};
@@ -52,11 +52,11 @@ fn conjuncts() {
             .iter()
             .map(|child| u32::from(*child) as usize)
             .collect::<Vec<_>>();
-        let mut definition = Subset::default();
+        let mut definition = Definition::default();
         for child in children.iter() {
             let child = &map.entries[*child];
             let code_points = ok!(ok!(child.code_points.as_ref().ok_or(())).values(child.bias));
-            definition.extend(&Subset::from_code_points(code_points));
+            definition.extend(&Definition::from_code_points(code_points));
         }
         let mut expected = children.clone();
         expected.push(index);
@@ -101,7 +101,7 @@ fn discretionary_ligatures() {
         assert!(initial.glyf[glyph_id].is_empty());
         assert_eq!(glyphs.glyf[glyph_id], original.glyf[glyph_id]);
     }
-    let definition = Subset {
+    let definition = Definition {
         feature_tags: [dlig].into(),
         ..Default::default()
     };
@@ -129,10 +129,10 @@ fn features() {
     let cmap: CharacterMapping = ok!(Cursor::new(table(&data, b"cmap")).take());
     let mapping = ok!(ok!(cmap.select()).mapping::<u32>());
     let code_point = ok!(mapping.iter().find(|(_, glyph_id)| **glyph_id == 28)).0;
-    let without = Subset::from_code_points([*code_point]);
+    let without = Definition::from_code_points([*code_point]);
     let mut with = without.clone();
     with.feature_tags.insert(ss01);
-    let select = |definition: &Subset| {
+    let select = |definition: &Definition| {
         ok!(map.intersect(definition))
             .into_iter()
             .map(|index| encoding.patches[index].clone())
@@ -163,7 +163,7 @@ fn features() {
 
     // No segment is added for a feature that a given segment covers, which gives the same.
     let mut other = options.clone();
-    other.segments.push(Subset {
+    other.segments.push(Definition {
         feature_tags: [ss01].into(),
         ..Default::default()
     });
@@ -190,10 +190,10 @@ fn features() {
 fn pairs() {
     let data = Fixture::SourceSerifPro.data();
     let segments = vec![
-        Subset::from_code_points([u32::from('f')]),
-        Subset::from_code_points([u32::from('i')]),
+        Definition::from_code_points([u32::from('f')]),
+        Definition::from_code_points([u32::from('i')]),
     ];
-    let both = Subset::from_code_points([u32::from('f'), u32::from('i')]);
+    let both = Definition::from_code_points([u32::from('f'), u32::from('i')]);
     let original = Glyphs::read(&data);
     // The entries of the features of the font, which are added automatically, are left out.
     let count = |data: &[u8]| {
@@ -206,7 +206,7 @@ fn pairs() {
 
     // The ligature is placed into a separate patch whose entry requires both segments.
     let options = Options {
-        base: Subset::from_code_points([0x20]),
+        base: Definition::from_code_points([0x20]),
         segments: segments.clone(),
         pair_threshold: 0,
         ..Default::default()
@@ -281,7 +281,7 @@ fn round_trip() {
         assert_eq!(Glyphs::read(&expanded), original);
         let map: Map = ok!(Cursor::new(table(&expanded, b"IFT ")).take());
         assert!(map.entries.iter().all(|entry| entry.flags.is_ignored()));
-        assert!(ok!(map.intersect(&Subset::default())).is_empty());
+        assert!(ok!(map.intersect(&Definition::default())).is_empty());
 
         // Applying the patches one by one gives the same.
         let mut font = encoding.font.clone();
@@ -312,7 +312,7 @@ fn segments() {
         if options.base.code_points.contains(code_point) {
             continue;
         }
-        let definition = Subset::from_code_points([*code_point]);
+        let definition = Definition::from_code_points([*code_point]);
         let indices = ok!(map.intersect(&definition));
         assert!(!indices.is_empty());
         let patches = indices
@@ -371,10 +371,10 @@ fn segment(data: &[u8], size: usize) -> Options {
         .collect::<Vec<_>>();
     let (base, rest) = code_points.split_at(size.min(code_points.len()));
     Options {
-        base: Subset::from_code_points(base.iter().copied()),
+        base: Definition::from_code_points(base.iter().copied()),
         segments: rest
             .chunks(size)
-            .map(|chunk| Subset::from_code_points(chunk.iter().copied()))
+            .map(|chunk| Definition::from_code_points(chunk.iter().copied()))
             .collect(),
         ..Default::default()
     }

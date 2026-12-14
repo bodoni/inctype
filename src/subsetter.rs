@@ -22,8 +22,8 @@ use truetype::{GlyphID, Tag};
 
 use crate::Result;
 use crate::closure::Closure;
+use crate::definition::Definition;
 use crate::font::Font;
-use crate::subset::Subset;
 use crate::value::Write;
 
 // The tables that are dropped when the glyphs are renumbered, which are the optional ones
@@ -71,7 +71,7 @@ pub struct Options {
 /// are rejected as well.
 ///
 /// There is support for neither `CFF2` nor design-space segments.
-pub fn subset(font: &[u8], definition: &Subset, options: &Options) -> Result<Vec<u8>> {
+pub fn subset(font: &[u8], definition: &Definition, options: &Options) -> Result<Vec<u8>> {
     if !definition.design_space_segments.is_empty() {
         raise!("found a definition with design-space segments, which is not supported yet");
     }
@@ -128,7 +128,7 @@ pub fn subset(font: &[u8], definition: &Subset, options: &Options) -> Result<Vec
 fn prune_characters(
     font: &mut Font,
     mapping: &Mapping,
-    definition: &Subset,
+    definition: &Definition,
     code_points: &BTreeSet<u32>,
 ) -> Result<()> {
     let mut table = match font.take::<CharacterMapping>(b"cmap")? {

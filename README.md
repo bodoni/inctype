@@ -7,7 +7,7 @@ The package provides incremental font transfer.
 ```rust
 use inctype::encoder::Options;
 use inctype::template::Operation;
-use inctype::{Subset, Template, apply, encode};
+use inctype::{Definition, Template, apply, encode};
 
 macro_rules! ok(($result:expr) => ($result.unwrap()));
 
@@ -16,10 +16,10 @@ let font = ok!(std::fs::read(path));
 
 // Keep Basic Latin in the initial font, and put the rest into two segments.
 let options = Options {
-    base: Subset::from_code_points(0x20..0x7F),
+    base: Definition::from_code_points(0x20..0x7F),
     segments: vec![
-        Subset::from_code_points(0xA0..0x100),
-        Subset::from_code_points(0x100..0x180),
+        Definition::from_code_points(0xA0..0x100),
+        Definition::from_code_points(0x100..0x180),
     ],
     // Address each patch by its identifier followed by an extension.
     template: Template::from_iter([Operation::ID32, Operation::Literal(".ifgk".into())]),
@@ -40,7 +40,7 @@ A font can also be subset on its own:
 
 ```rust
 use inctype::subsetter::Options;
-use inctype::{Subset, subset};
+use inctype::{Definition, subset};
 
 macro_rules! ok(($result:expr) => ($result.unwrap()));
 
@@ -48,7 +48,7 @@ let path = "SourceSerifPro-Regular.otf";
 let font = ok!(std::fs::read(path));
 
 // Keep Basic Latin, and give the glyphs kept consecutive identifiers.
-let definition = Subset::from_code_points(0x20..0x7f);
+let definition = Definition::from_code_points(0x20..0x7f);
 let subset = ok!(subset(&font, &definition, &Options { renumber: true }));
 assert!(subset.len() < font.len() / 2);
 ```

@@ -3,7 +3,7 @@ use std::io::Cursor;
 
 use incremental_font_transfer::patchmap::{PatchFormat as OtherPatchFormat, SubsetDefinition};
 use inctype::BitSet;
-use inctype::Subset;
+use inctype::Definition;
 use inctype::patch::map::{entry, segment};
 use inctype::patch::{Format, Map};
 use inctype::value::Write;
@@ -53,7 +53,7 @@ fn features() {
         (vec![], vec![Tag(*b"liga")]),
         (vec![1], vec![smcp]),
     ] {
-        let definition = Subset {
+        let definition = Definition {
             code_points: code_points.iter().copied().collect(),
             feature_tags: feature_tags.iter().copied().collect(),
             ..Default::default()

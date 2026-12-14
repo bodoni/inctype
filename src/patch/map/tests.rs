@@ -4,8 +4,8 @@ use truetype::{Tag, u24};
 
 use super::{Table, entry};
 use crate::bit_set;
+use crate::definition::Definition;
 use crate::patch::Format;
-use crate::subset::Subset;
 use crate::tape::Read;
 use crate::value::Write;
 
@@ -157,21 +157,21 @@ fn intersect() {
         ],
         ..Default::default()
     };
-    let mut definition = Subset::from_code_points([2]);
+    let mut definition = Definition::from_code_points([2]);
     assert_eq!(ok!(map.intersect(&definition)), [0]);
     definition.feature_tags.insert(Tag(*b"smcp"));
     assert_eq!(ok!(map.intersect(&definition)), [0]);
     // An entry with code points does not intersect a definition without any.
-    let definition = Subset {
+    let definition = Definition {
         feature_tags: [Tag(*b"smcp")].into_iter().collect(),
         ..Default::default()
     };
     assert!(ok!(map.intersect(&definition)).is_empty());
-    let definition = Subset::from_code_points([5]);
+    let definition = Definition::from_code_points([5]);
     assert_eq!(ok!(map.intersect(&definition)), [1]);
-    let definition = Subset::from_code_points([2, 6]);
+    let definition = Definition::from_code_points([2, 6]);
     assert_eq!(ok!(map.intersect(&definition)), [0, 1, 2, 3]);
-    let definition = Subset::from_code_points([7]);
+    let definition = Definition::from_code_points([7]);
     assert!(ok!(map.intersect(&definition)).is_empty());
 }
 

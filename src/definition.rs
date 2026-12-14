@@ -32,7 +32,7 @@ pub const DEFAULT_FEATURE_TAGS: [Tag; 68] = [
 
 /// A subset definition.
 #[derive(Clone, Debug, Default)]
-pub struct Subset {
+pub struct Definition {
     /// The code points.
     pub code_points: BTreeSet<u32>,
     /// The feature tags.
@@ -41,7 +41,7 @@ pub struct Subset {
     pub design_space_segments: Vec<segment::Record>,
 }
 
-impl Subset {
+impl Definition {
     /// Create an instance given code points.
     #[inline]
     pub fn from_code_points<T: IntoIterator<Item = u32>>(code_points: T) -> Self {

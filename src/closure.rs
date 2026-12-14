@@ -6,8 +6,8 @@ use truetype::tables::{CharacterMapping, FontHeader, GlyphData, GlyphMapping, Ma
 use truetype::{GlyphID, Tag};
 
 use crate::Result;
+use crate::definition::{DEFAULT_FEATURE_TAGS, Definition};
 use crate::font::Font;
-use crate::subset::{DEFAULT_FEATURE_TAGS, Subset};
 
 // The tables needed for computing the glyphs of a subset definition.
 pub struct Closure {
@@ -59,7 +59,7 @@ impl Closure {
 
     // Return the glyphs of the code points, including the variation sequences, closed over GSUB
     // given the default features and those of the definition, COLR, and composite glyphs.
-    pub fn glyphs(&self, definition: &Subset) -> Result<BTreeSet<GlyphID>> {
+    pub fn glyphs(&self, definition: &Definition) -> Result<BTreeSet<GlyphID>> {
         let mut glyph_ids = BTreeSet::from([0]);
         for code_point in definition.code_points.iter() {
             if let Some(glyph_id) = self.mapping.get(code_point) {

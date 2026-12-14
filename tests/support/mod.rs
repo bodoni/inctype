@@ -6,7 +6,7 @@ use std::io::Cursor;
 use incremental_font_transfer::patchmap::{
     FeatureSet, PatchMap as OtherPatchMap, SubsetDefinition,
 };
-use inctype::Subset;
+use inctype::Definition;
 use inctype::patch::Map;
 use inctype::value::Write;
 use read_fonts::FontRef;
@@ -67,12 +67,12 @@ pub fn select(table: &OtherPatchMap, code_point: u32) -> Vec<String> {
 pub fn select_code_points(table: &OtherPatchMap, code_points: &[u32]) -> Vec<String> {
     select_subset(
         table,
-        &Subset::from_code_points(code_points.iter().copied()),
+        &Definition::from_code_points(code_points.iter().copied()),
     )
 }
 
 // Select the URLs of the entries matching a subset definition using the client.
-pub fn select_subset(table: &OtherPatchMap, definition: &Subset) -> Vec<String> {
+pub fn select_subset(table: &OtherPatchMap, definition: &Definition) -> Vec<String> {
     let mut code_points = IntSet::<u32>::empty();
     code_points.extend(definition.code_points.iter().copied());
     let feature_tags = definition

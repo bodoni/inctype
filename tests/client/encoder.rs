@@ -3,11 +3,11 @@ use std::io::Cursor;
 
 use incremental_font_transfer::patch_group::{PatchGroup, UrlStatus};
 use incremental_font_transfer::patchmap::{
-    PatchMap as OtherPatchMap, PatchUrl, SubsetDefinition as OtherSubset,
+    PatchMap as OtherPatchMap, PatchUrl, SubsetDefinition as OtherDefinition,
 };
+use inctype::definition::Definition;
 use inctype::encoder::Options;
 use inctype::patch::Map;
-use inctype::subset::Subset;
 use inctype::tape::Read;
 use inctype::template::Operation;
 use inctype::{Template, apply, encode};
@@ -51,7 +51,7 @@ fn apply_all() {
         let group = ok!(PatchGroup::select_next_patches(
             font,
             &statuses,
-            &OtherSubset::all(),
+            &OtherDefinition::all(),
         ));
         let urls = group
             .urls()
@@ -84,11 +84,11 @@ fn apply_all() {
         let group = ok!(PatchGroup::select_next_patches(
             font,
             &statuses,
-            &OtherSubset::all(),
+            &OtherDefinition::all(),
         ));
         assert!(!group.has_urls());
         let map: Map = ok!(Cursor::new(table(&expanded, b"IFT ")).take());
-        assert!(ok!(map.intersect(&Subset::default())).is_empty());
+        assert!(ok!(map.intersect(&Definition::default())).is_empty());
     }
 }
 
@@ -110,7 +110,7 @@ fn features() {
     let mut count = 0;
     for code_point in ok!(ok!(cmap.select()).mapping::<u32>()).into_keys() {
         for feature_tags in [vec![], vec![Tag(*b"ss01")]] {
-            let definition = Subset {
+            let definition = Definition {
                 code_points: [code_point].into(),
                 feature_tags: feature_tags.into_iter().collect(),
                 ..Default::default()
@@ -132,10 +132,10 @@ fn features() {
 fn pairs() {
     let data = Fixture::SourceSerifPro.data();
     let options = Options {
-        base: Subset::from_code_points([0x20]),
+        base: Definition::from_code_points([0x20]),
         segments: vec![
-            Subset::from_code_points([u32::from('f')]),
-            Subset::from_code_points([u32::from('i')]),
+            Definition::from_code_points([u32::from('f')]),
+            Definition::from_code_points([u32::from('i')]),
         ],
         pair_threshold: 0,
         ..Default::default()
@@ -189,7 +189,7 @@ fn select_each() {
         let urls = ok!(map.urls());
         let cmap: CharacterMapping = ok!(Cursor::new(table(&data, b"cmap")).take());
         for code_point in ok!(ok!(cmap.select()).mapping::<u32>()).into_keys() {
-            let expected = ok!(map.intersect(&Subset::from_code_points([code_point])))
+            let expected = ok!(map.intersect(&Definition::from_code_points([code_point])))
                 .into_iter()
                 .map(|index| urls[index][0].clone())
                 .collect::<Vec<_>>();
@@ -241,10 +241,10 @@ fn segment(data: &[u8], size: usize) -> Options {
         .collect::<Vec<_>>();
     let (base, rest) = code_points.split_at(size.min(code_points.len()));
     Options {
-        base: Subset::from_code_points(base.iter().copied()),
+        base: Definition::from_code_points(base.iter().copied()),
         segments: rest
             .chunks(size)
-            .map(|chunk| Subset::from_code_points(chunk.iter().copied()))
+            .map(|chunk| Definition::from_code_points(chunk.iter().copied()))
             .collect(),
         ..Default::default()
     }

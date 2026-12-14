@@ -6,7 +6,7 @@ use std::io::Cursor;
 
 use harfrust::{Buffer, Feature, ShapeOptions, ShaperFont};
 use inctype::subsetter::Options;
-use inctype::{Subset, subset};
+use inctype::{Definition, subset};
 use opentype::Font;
 use opentype::tables::{ColorGlyphs, GlyphSubstitution};
 use read_fonts::model::Font as OtherFont;
@@ -297,10 +297,10 @@ fn compare(
     }
 }
 
-fn definition(fixture: Fixture) -> Subset {
-    let mut definition = Subset::from_code_points(0x20..0x7f);
+fn definition(fixture: Fixture) -> Definition {
+    let mut definition = Definition::from_code_points(0x20..0x7f);
     if let Fixture::HindMysuru = fixture {
-        definition.extend(&Subset::from_code_points(
+        definition.extend(&Definition::from_code_points(
             (0xc80..0xd00).chain([0x200c, 0x200d, 0x25cc]),
         ));
     }

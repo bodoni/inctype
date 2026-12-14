@@ -5,7 +5,7 @@
 //! ```
 //! use inctype::encoder::Options;
 //! use inctype::template::Operation;
-//! use inctype::{Subset, Template, apply, encode};
+//! use inctype::{Definition, Template, apply, encode};
 //!
 //! macro_rules! ok(($result:expr) => ($result.unwrap()));
 //!
@@ -15,10 +15,10 @@
 //!
 //! // Keep Basic Latin in the initial font, and put the rest into two segments.
 //! let options = Options {
-//!     base: Subset::from_code_points(0x20..0x7f),
+//!     base: Definition::from_code_points(0x20..0x7f),
 //!     segments: vec![
-//!         Subset::from_code_points(0xa0..0x100),
-//!         Subset::from_code_points(0x100..0x180),
+//!         Definition::from_code_points(0xa0..0x100),
+//!         Definition::from_code_points(0x100..0x180),
 //!     ],
 //!     // Address each patch by its identifier followed by an extension.
 //!     template: Template::from_iter([Operation::ID32, Operation::Literal(".ifgk".into())]),
@@ -39,7 +39,7 @@
 //!
 //! ```
 //! use inctype::subsetter::Options;
-//! use inctype::{Subset, subset};
+//! use inctype::{Definition, subset};
 //!
 //! macro_rules! ok(($result:expr) => ($result.unwrap()));
 //!
@@ -48,7 +48,7 @@
 //! let font = ok!(std::fs::read(path));
 //!
 //! // Keep Basic Latin, and give the glyphs kept consecutive identifiers.
-//! let definition = Subset::from_code_points(0x20..0x7f);
+//! let definition = Definition::from_code_points(0x20..0x7f);
 //! let subset = ok!(subset(&font, &definition, &Options { renumber: true }));
 //! assert!(subset.len() < font.len() / 2);
 //! ```
@@ -65,9 +65,9 @@ extern crate bytewise;
 
 pub mod applier;
 pub mod bit_set;
+pub mod definition;
 pub mod encoder;
 pub mod patch;
-pub mod subset;
 pub mod subsetter;
 pub mod template;
 
@@ -78,7 +78,7 @@ pub use bytewise::{Error, Result, tape, value, walue};
 
 pub use applier::apply;
 pub use bit_set::Record as BitSet;
+pub use definition::Definition;
 pub use encoder::{Encoding, encode};
-pub use subset::Subset;
 pub use subsetter::subset;
 pub use template::Record as Template;

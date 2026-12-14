@@ -12,11 +12,11 @@ use truetype::{GlyphID, Tag, u24};
 
 use crate::bit_set;
 use crate::closure::Closure;
+use crate::definition::Definition;
 use crate::font::{Font, GLYPH_TAGS};
 use crate::patch::glyph_keyed::Patches;
 use crate::patch::map::entry;
 use crate::patch::{Format, GlyphKeyed, Map};
-use crate::subset::Subset;
 use crate::value::Write;
 use crate::{Result, template, value};
 
@@ -34,7 +34,7 @@ pub struct Encoding {
 // by none of these are placed in the initial font.
 struct Partition<'l> {
     initial: BTreeSet<GlyphID>,
-    segments: Vec<(&'l Subset, BTreeSet<GlyphID>)>,
+    segments: Vec<(&'l Definition, BTreeSet<GlyphID>)>,
     pairs: Vec<(usize, usize, BTreeSet<GlyphID>)>,
 }
 
@@ -42,9 +42,9 @@ struct Partition<'l> {
 #[derive(Clone, Debug)]
 pub struct Options {
     /// The subset definition covered by the initial font, which defaults to an empty one.
-    pub base: Subset,
+    pub base: Definition,
     /// The subset definitions turned into patches, which defaults to none.
-    pub segments: Vec<Subset>,
+    pub segments: Vec<Definition>,
     /// The template of the URLs of the patches, which defaults to the identifier followed by
     /// `.ifgk`.
     pub template: template::Record,
@@ -173,7 +173,7 @@ impl Default for Options {
 impl Closure {
     // Return a segment for each feature of GSUB that is neither a default one nor among the feature
     // tags of the base or of the segments.
-    fn feature_segments(&self, base: &Subset, segments: &[Subset]) -> Vec<Subset> {
+    fn feature_segments(&self, base: &Definition, segments: &[Definition]) -> Vec<Definition> {
         let table = match self.gsub {
             Some(ref table) => table,
             _ => return vec![],
@@ -190,14 +190,18 @@ impl Closure {
             .filter(|tag| !feature_tags.contains(tag))
             .collect::<BTreeSet<_>>()
             .into_iter()
-            .map(|tag| Subset {
+            .map(|tag| Definition {
                 feature_tags: BTreeSet::from([tag]),
                 ..Default::default()
             })
             .collect()
     }
 
-    fn partition<'l>(&self, base: &Subset, segments: &'l [Subset]) -> Result<Partition<'l>> {
+    fn partition<'l>(
+        &self,
+        base: &Definition,
+        segments: &'l [Definition],
+    ) -> Result<Partition<'l>> {
         let mut initial = self.glyphs(base)?;
         let mut assigned = initial.clone();
         let mut partition = Vec::with_capacity(segments.len());
@@ -294,7 +298,7 @@ fn create_conjunctive_entry(children: &[usize]) -> Result<entry::Record> {
     Ok(entry)
 }
 
-fn create_entry(segment: &Subset) -> Result<entry::Record> {
+fn create_entry(segment: &Definition) -> Result<entry::Record> {
     let mut entry = entry::Record::default();
     if !segment.feature_tags.is_empty() {
         entry.flags.set_features();
@@ -361,7 +365,7 @@ fn derive_compatibility_id(font: &[u8], options: &Options) -> [u32; 4] {
     ]
 }
 
-fn is_feature(segment: &Subset) -> bool {
+fn is_feature(segment: &Definition) -> bool {
     segment.code_points.is_empty() && !segment.feature_tags.is_empty()
 }
 

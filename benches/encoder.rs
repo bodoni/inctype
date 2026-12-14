@@ -6,8 +6,8 @@ use std::collections::BTreeSet;
 use std::io::Cursor;
 use std::path::PathBuf;
 
+use inctype::definition::Definition;
 use inctype::encoder::Options;
-use inctype::subset::Subset;
 use inctype::template::Operation;
 use inctype::{Encoding, Template, apply, encode};
 use opentype::Font;
@@ -88,9 +88,9 @@ fn setup(data: &[u8]) -> Encoding {
         .into_iter()
         .collect::<Vec<_>>();
     let mut chunks = code_points.chunks(20);
-    let base = Subset::from_code_points(chunks.next().unwrap_or_default().iter().copied());
+    let base = Definition::from_code_points(chunks.next().unwrap_or_default().iter().copied());
     let segments = chunks
-        .map(|chunk| Subset::from_code_points(chunk.iter().copied()))
+        .map(|chunk| Definition::from_code_points(chunk.iter().copied()))
         .collect::<Vec<_>>();
     // Compress as fast as possible so that the encoder itself is measured.
     let options = Options {
