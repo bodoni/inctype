@@ -8,7 +8,7 @@ use harfrust::{Buffer, Feature, ShapeOptions, ShaperFont};
 use inctype::subsetter::Options;
 use inctype::{Definition, subset};
 use opentype::Font;
-use opentype::tables::{ColorGlyphs, GlyphSubstitution};
+use opentype::tables::{ColorGlyphs, GlyphDefinition, GlyphSubstitution};
 use read_fonts::model::Font as OtherFont;
 use read_fonts::model::glyph::outline::{DrawMemory, DrawOptions, PathSink};
 use read_fonts::types::GlyphId;
@@ -75,6 +75,25 @@ fn characters() {
                     .collect::<BTreeSet<_>>(),
             );
         }
+    }
+}
+
+#[test]
+fn classes() {
+    // The glyph classes stay even if none of the glyphs kept is classified, since shapers derive
+    // the classes from the characters otherwise.
+    let data = Fixture::CrimsonText.data();
+    let definition = Definition::from_code_points([0x20]);
+    assert!(
+        take::<GlyphDefinition>(&data, b"GDEF")
+            .glyph_class()
+            .is_some()
+    );
+    for options in options() {
+        let font = ok!(subset(&data, &definition, &options));
+        let table: GlyphDefinition = take(&font, b"GDEF");
+        let classes = ok!(table.glyph_class().ok_or(()));
+        assert!((0..glyph_count(&font) as GlyphID).all(|glyph_id| classes.get(glyph_id) == 0));
     }
 }
 
@@ -197,10 +216,22 @@ fn unsupported() {
     assert!(find(&ok!(subset(&font, &definition, &options[1])), b"PfEd").is_none());
     let font = extend(&data, b"TSI1");
     assert!(find(&ok!(subset(&font, &definition, &options[1])), b"TSI1").is_none());
-    for tag in [b"VORG", b"MATH", b"abcd"] {
+    for tag in [b"VORG", b"VVAR", b"abcd"] {
         let font = extend(&data, tag);
         assert!(find(&ok!(subset(&font, &definition, &options[0])), tag).is_some());
         assert!(subset(&font, &definition, &options[1]).is_err());
+    }
+    // The tables referring to glyphs that the closure does not follow are rejected or, if they
+    // are rarely used, dropped.
+    for tag in [b"MATH", b"morx"] {
+        let font = extend(&data, tag);
+        assert!(subset(&font, &definition, &options[0]).is_err());
+        assert!(subset(&font, &definition, &options[1]).is_err());
+    }
+    for tag in [b"JSTF", b"Silf"] {
+        let font = extend(&data, tag);
+        assert!(find(&ok!(subset(&font, &definition, &options[0])), tag).is_none());
+        assert!(find(&ok!(subset(&font, &definition, &options[1])), tag).is_none());
     }
     // The tables that do not depend on the glyph identifiers are kept.
     let font = ok!(subset(&data, &definition, &options[1]));

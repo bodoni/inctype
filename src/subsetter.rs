@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 use std::io::Cursor;
 
+use opentype::layout::Class;
 use opentype::postscript::compact1::FontSet;
 use opentype::tables::{
     ColorGlyphs, GlyphDefinition, GlyphPositioning, GlyphSubstitution, GlyphVariations,
@@ -25,6 +26,16 @@ use crate::closure::Closure;
 use crate::definition::Definition;
 use crate::font::Font;
 use crate::value::Write;
+
+// The tables that are always dropped, which are the signature, no longer valid, and the tables of
+// the layout engines that can reach glyphs the closure does not follow and that are rarely used.
+const ALWAYS_DROPPED_TAGS: [&[u8; 4]; 7] = [
+    b"DSIG", b"Feat", b"Glat", b"Gloc", b"JSTF", b"Silf", b"Sill",
+];
+
+// The tables that can reach glyphs the closure does not follow and that shapers rely on when
+// present, which makes the result unusable.
+const UNFOLLOWED_TAGS: [&[u8; 4]; 3] = [b"MATH", b"mort", b"morx"];
 
 // The tables that are dropped when the glyphs are renumbered, which are the optional ones
 // depending on the glyph identifiers and those private to font editors, in addition to the ones
@@ -61,12 +72,14 @@ pub struct Options {
 /// of the default features and those of the definition, the layers of color glyphs, and the
 /// components of composite glyphs. The other glyphs are emptied or, when renumbering, removed.
 /// The character-to-glyph mapping is reduced to the code points of the definition, the layout
-/// tables (`GSUB`, `GPOS`, `GDEF`, `kern`, and `COLR`) to the glyphs kept, and the glyph names
-/// and the digital signature are dropped. The other tables are kept as they are.
+/// tables (`GSUB`, `GPOS`, `GDEF`, `kern`, and `COLR`) to the glyphs kept, and the glyph names,
+/// the digital signature, the justification table, and the Graphite tables are dropped. The
+/// other tables are kept as they are. Fonts with `MATH`, `mort`, or `morx` are rejected, since
+/// these tables refer to glyphs that the closure does not follow.
 ///
 /// When renumbering, the tables indexed by glyph are rewritten, including the metrics and their
 /// variations, and the tables known not to depend on the glyph identifiers are kept as they are.
-/// Any other table is rejected, such as `VORG` and `MATH`, except for `hdmx`, `LTSH`, and the
+/// Any other table is rejected, such as `VORG` and `VVAR`, except for `hdmx`, `LTSH`, and the
 /// tables private to font editors, which are dropped. Kerning subtables in formats other than 0
 /// are rejected as well.
 ///
@@ -98,8 +111,16 @@ pub fn subset(font: &[u8], definition: &Definition, options: &Options) -> Result
         Mapping::identity(glyph_ids)
     };
 
-    // The signature is no longer valid.
-    font.remove(b"DSIG");
+    for tag in UNFOLLOWED_TAGS {
+        if font.get(tag).is_some() {
+            raise!(
+                "found a table whose glyphs cannot be followed ({:?})",
+                Tag(*tag),
+            );
+        }
+    }
+    font.tables
+        .retain(|(tag, _)| !ALWAYS_DROPPED_TAGS.contains(&&tag.0));
     if options.renumber {
         font.tables
             .retain(|(tag, _)| !DROPPED_TAGS.contains(&&tag.0) && !tag.0.starts_with(b"TSI"));
@@ -210,7 +231,18 @@ fn prune_layout(font: &mut Font, mapping: &Mapping, renumber: bool) -> Result<()
     // The delta sets of the definitions that are no longer referred to are dropped, and the
     // references of the positioning are renumbered.
     if let Some(mut table) = font.take::<GlyphDefinition>(b"GDEF")? {
+        let classified = table.glyph_class().is_some();
         table.remap(mapping);
+        // Without the glyph classes, shapers derive them from the characters, which is not the
+        // same as having none of the glyphs kept classified, so the classes stay, even if empty.
+        let classes = match &mut table {
+            GlyphDefinition::Version1_0(table) => &mut table.glyph_class,
+            GlyphDefinition::Version1_2(table) => &mut table.glyph_class,
+            GlyphDefinition::Version1_3(table) => &mut table.glyph_class,
+        };
+        if classified && classes.is_none() {
+            *classes = Some(Class::from_classes([]).into());
+        }
         table.prune_variations(positioning.as_mut());
         font.set(b"GDEF", table.to_bytes()?);
     }
