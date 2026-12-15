@@ -23,10 +23,10 @@
 extern crate bytewise;
 
 pub mod applier;
-pub mod bit_set;
 pub mod definition;
 pub mod encoder;
 pub mod patch;
+pub mod set;
 pub mod subsetter;
 pub mod template;
 
@@ -36,8 +36,8 @@ mod font;
 pub use bytewise::{Error, Result, tape, value, walue};
 
 pub use applier::{apply, extend, select};
-pub use bit_set::Record as BitSet;
 pub use definition::Definition;
 pub use encoder::{Encoding, encode};
+pub use set::Record as Set;
 pub use subsetter::subset;
 pub use template::Record as Template;

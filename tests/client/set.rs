@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use inctype::BitSet;
+use inctype::Set;
 use inctype::value::Write;
 use random::Source;
 use read_fonts::collections::IntSet;
@@ -19,7 +19,7 @@ fn values() {
                         .map(|i| limit / 2 + i)
                         .filter(|value| *value < limit),
                 );
-                let table = ok!(BitSet::from_values(values.iter().copied(), branch_factor));
+                let table = ok!(Set::from_values(values.iter().copied(), branch_factor));
                 let data = [&*ok!(table.to_bytes()), &[0xff, 0xff]].concat();
                 for bias in [0, 1, 1000, 0x10ffff] {
                     let (other, rest) = ok!(IntSet::<u32>::from_sparse_bit_set_bounded(

@@ -8,10 +8,10 @@ mod table_keyed;
 use std::collections::BTreeSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-use crate::bit_set;
 use crate::closure::Closure;
 use crate::definition::Definition;
 use crate::patch::map::entry;
+use crate::set;
 use crate::value::Write;
 use crate::{Result, template};
 
@@ -137,7 +137,7 @@ pub(crate) fn create_entry(segment: &Definition) -> Result<entry::Record> {
             .flags
             .set_code_points(if bias <= u16::MAX as u32 { 2 } else { 3 })?;
         entry.bias = bias;
-        entry.code_points = Some(bit_set::Record::from_values(
+        entry.code_points = Some(set::Record::from_values(
             segment.code_points.iter().map(|value| value - bias),
             4,
         )?);

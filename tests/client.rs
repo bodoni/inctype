@@ -6,11 +6,11 @@ mod support;
 
 mod client {
     mod applier;
-    mod bit_set;
     mod encoder;
     mod patch {
         mod glyph_keyed;
         mod map;
         mod table_keyed;
     }
+    mod set;
 }

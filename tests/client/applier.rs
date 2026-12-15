@@ -10,7 +10,7 @@ use inctype::patch::map::entry;
 use inctype::patch::{Format, Map, TableKeyed};
 use inctype::template::Operation;
 use inctype::value::Write;
-use inctype::{BitSet, Definition, Template, apply, encode, extend, select, subset};
+use inctype::{Definition, Set, Template, apply, encode, extend, select, subset};
 use read_fonts::FontRef;
 use read_fonts::collections::IntSet;
 use truetype::{Tag, u24};
@@ -223,7 +223,7 @@ fn map(compatibility_id: [u32; 4], format: Format, prefix: &str, entries: &[&[u3
             let mut entry = entry::Record::default();
             ok!(entry.flags.set_code_points(2));
             entry.bias = code_points[0];
-            entry.code_points = Some(ok!(BitSet::from_values(
+            entry.code_points = Some(ok!(Set::from_values(
                 code_points.iter().map(|value| value - code_points[0]),
                 4,
             )));

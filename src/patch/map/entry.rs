@@ -3,9 +3,9 @@
 use truetype::{Tag, u24};
 
 use crate::Result;
-use crate::bit_set;
 use crate::patch::Format;
 use crate::patch::map::segment;
+use crate::set;
 
 table! {
     @define
@@ -25,7 +25,7 @@ table! {
         id_string_sizes: Vec<u24>,                   // entryIdStringLength
         patch_format: Option<Format>,                // patchFormat
         bias: u32,                                   // bias
-        code_points: Option<bit_set::Record>,        // codePoints
+        code_points: Option<set::Record>,        // codePoints
     }
 }
 
