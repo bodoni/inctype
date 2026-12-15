@@ -52,7 +52,7 @@ pub struct Options {
     /// The subset definitions turned into patches, which defaults to none.
     pub segments: Vec<Definition>,
     /// The template of the URLs of the patches, which defaults to the identifier followed by
-    /// `.ifgk`.
+    /// `.ift`.
     pub template: template::Record,
     /// The quality of compression from 0, which is the fastest, to 11, which gives the smallest
     /// patches and is the default.
@@ -88,7 +88,7 @@ impl Default for Options {
             segments: Default::default(),
             template: template::Record::from_iter([
                 template::Operation::ID32,
-                template::Operation::Literal(".ifgk".into()),
+                template::Operation::Literal(".ift".into()),
             ]),
             quality: 11,
         }

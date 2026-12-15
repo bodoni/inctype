@@ -17,6 +17,10 @@ pub struct Options {
     /// adds defaults to all of them, so that the tables without outlines, which are small next
     /// to the outlines, come in a single step.
     pub table_keyed: table_keyed::Options,
+    /// Whether the code points of the font that are in neither the base nor the segments get
+    /// a segment of their own, which defaults to true. Otherwise, their outlines stay in the
+    /// initial font.
+    pub remainder_segment: bool,
 }
 
 // The tables that glyph-keyed patches change in addition to those with the glyphs, which makes
@@ -32,6 +36,7 @@ impl Default for Options {
             table_keyed: table_keyed::Options {
                 segments_per_patch: usize::MAX,
             },
+            remainder_segment: true,
         }
     }
 }
@@ -48,10 +53,12 @@ pub(crate) fn encode(
 ) -> Result<Encoding> {
     let original = Font::read(data)?;
     let states = plan(&original, options, specific.table_keyed.segments_per_patch)?;
-    // The outlines that no segment asks for would stay in the initial font, and hence the code
-    // points that neither the base nor the segments have get a segment of their own.
+    // The outlines that no segment asks for stay in the initial font unless the code points
+    // that neither the base nor the segments have get a segment of their own.
     let mut options = options.clone();
-    if let Some(state) = states.first() {
+    if specific.remainder_segment
+        && let Some(state) = states.first()
+    {
         let code_points = state
             .code_points
             .iter()

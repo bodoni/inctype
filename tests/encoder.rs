@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::io::Cursor;
 
 use inctype::definition::Definition;
-use inctype::encoder::{Mode, Options, glyph_keyed, table_keyed};
+use inctype::encoder::{Mode, Options, glyph_keyed, mixed, table_keyed};
 use inctype::patch::{GlyphKeyed, Map};
 use inctype::tape::Read;
 use inctype::template::Operation;
@@ -28,10 +28,77 @@ struct Glyphs {
 }
 
 #[test]
+fn automatic_segments() {
+    let data = Fixture::SourceSerifPro.data();
+    let mut general = segment(&data, 20);
+    general.segments.truncate(3);
+    let everything = |font: &[u8]| {
+        let cmap: CharacterMapping = ok!(Cursor::new(table(&data, b"cmap")).take());
+        let mut definition =
+            Definition::from_code_points(ok!(ok!(cmap.select()).mapping::<u32>()).into_keys());
+        for tag in [b"IFT ", b"IFTX"] {
+            if let Some(map) = get(font, tag) {
+                let map: Map = ok!(Cursor::new(map).take());
+                definition.feature_tags.extend(
+                    map.entries
+                        .iter()
+                        .flat_map(|entry| entry.feature_tags.iter().copied()),
+                );
+            }
+        }
+        definition
+    };
+    let check = |encoding: &Encoding| {
+        let font = ok!(extend(&encoding.font, &everything(&encoding.font), |url| {
+            Ok(ok!(encoding.patches.iter().find(|(other, _)| other == url))
+                .1
+                .clone())
+        }));
+        assert_eq!(Glyphs::read(&font), Glyphs::read(&data));
+    };
+
+    // Without the segments of the optional features, there is a patch for each segment only,
+    // and the glyphs that only such features need stay in the initial font.
+    let mut specific = glyph_keyed::Options::default();
+    let mut options = Options {
+        mode: Mode::GlyphKeyed(specific.clone()),
+        ..general.clone()
+    };
+    let with = ok!(encode(&data, &options));
+    specific.feature_segments = false;
+    options.mode = Mode::GlyphKeyed(specific);
+    let without = ok!(encode(&data, &options));
+    assert!(with.patches.len() > 3);
+    assert_eq!(without.patches.len(), 3);
+    assert!(without.font.len() > with.font.len());
+    check(&with);
+    check(&without);
+
+    // Without the segment of the rest of the code points, there is one patch fewer, and the
+    // outlines of the rest stay in the initial font.
+    let mut specific = mixed::Options::default();
+    options.mode = Mode::Mixed(specific.clone());
+    let with = ok!(encode(&data, &options));
+    specific.remainder_segment = false;
+    options.mode = Mode::Mixed(specific);
+    let without = ok!(encode(&data, &options));
+    assert_eq!(without.patches.len() + 1, with.patches.len());
+    assert!(without.font.len() > with.font.len());
+    check(&with);
+    check(&without);
+
+    // The patches are addressed by their identifiers followed by a common extension.
+    assert_eq!(with.patches[0].0, "04.ift");
+}
+
+#[test]
 fn conjuncts() {
     let data = Fixture::HindMysuru.data();
     let options = Options {
-        mode: Mode::GlyphKeyed(glyph_keyed::Options { pair_threshold: 0 }),
+        mode: Mode::GlyphKeyed(glyph_keyed::Options {
+            pair_threshold: 0,
+            ..Default::default()
+        }),
         ..segment(&data, 20)
     };
     let encoding = ok!(encode(&data, &options));
@@ -117,7 +184,10 @@ fn features() {
     // A segment is added for the stylistic set, which turns glyph 28 into glyph 54, and the
     // alternate is placed into a separate patch.
     let options = Options {
-        mode: Mode::GlyphKeyed(glyph_keyed::Options { pair_threshold: 0 }),
+        mode: Mode::GlyphKeyed(glyph_keyed::Options {
+            pair_threshold: 0,
+            ..Default::default()
+        }),
         ..segment(&data, 20)
     };
     let encoding = ok!(encode(&data, &options));
@@ -208,7 +278,10 @@ fn pairs() {
     let options = Options {
         base: Definition::from_code_points([0x20]),
         segments: segments.clone(),
-        mode: Mode::GlyphKeyed(glyph_keyed::Options { pair_threshold: 0 }),
+        mode: Mode::GlyphKeyed(glyph_keyed::Options {
+            pair_threshold: 0,
+            ..Default::default()
+        }),
         ..Default::default()
     };
     let encoding = ok!(encode(&data, &options));

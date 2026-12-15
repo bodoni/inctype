@@ -24,6 +24,10 @@ pub struct Options {
     /// patch of their own, which defaults to 1024; smaller ones go into the patch of one of the
     /// two segments.
     pub pair_threshold: usize,
+    /// Whether each optional feature of the font that is in neither the base nor the segments
+    /// gets a segment of its own, which defaults to true. Otherwise, the glyphs that only such
+    /// features need stay in the initial font.
+    pub feature_segments: bool,
 }
 
 // The glyphs of the initial font, those of each segment in addition to the base, and those
@@ -61,7 +65,9 @@ pub(crate) fn encode(
     let mut font = Font::read(font)?;
     let closure = Closure::read(&font)?;
     let mut segments = segments.to_vec();
-    segments.extend(closure.feature_segments(base, &segments));
+    if specific.feature_segments {
+        segments.extend(closure.feature_segments(base, &segments));
+    }
     let mut partition = closure.partition(base, &segments)?;
 
     // Collect the data of the glyphs, after placing the charstrings at the end of the CFF table.
@@ -137,6 +143,7 @@ impl Default for Options {
     fn default() -> Self {
         Self {
             pair_threshold: 1024,
+            feature_segments: true,
         }
     }
 }

@@ -97,7 +97,10 @@ fn apply_all() {
 fn features() {
     let data = Fixture::Gingham.data();
     let options = Options {
-        mode: Mode::GlyphKeyed(glyph_keyed::Options { pair_threshold: 0 }),
+        mode: Mode::GlyphKeyed(glyph_keyed::Options {
+            pair_threshold: 0,
+            ..Default::default()
+        }),
         ..segment(&data, 20)
     };
     let encoding = ok!(encode(&data, &options));
@@ -272,7 +275,10 @@ fn pairs() {
             Definition::from_code_points([u32::from('f')]),
             Definition::from_code_points([u32::from('i')]),
         ],
-        mode: Mode::GlyphKeyed(glyph_keyed::Options { pair_threshold: 0 }),
+        mode: Mode::GlyphKeyed(glyph_keyed::Options {
+            pair_threshold: 0,
+            ..Default::default()
+        }),
         ..Default::default()
     };
     let encoding = ok!(encode(&data, &options));
