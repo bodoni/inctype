@@ -49,12 +49,6 @@ pub(crate) fn encode(
     let (base, segments) = (&options.base, &options.segments);
     if segments
         .iter()
-        .any(|segment| !segment.design_space_segments.is_empty())
-    {
-        raise!("found a segment with design-space segments, which is not supported yet");
-    }
-    if segments
-        .iter()
         .any(|segment| !segment.code_points.is_empty() && !segment.feature_tags.is_empty())
     {
         raise!(

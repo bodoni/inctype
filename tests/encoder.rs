@@ -606,3 +606,41 @@ fn normalize(mut tables: Vec<(Tag, Vec<u8>)>) -> Vec<(Tag, Vec<u8>)> {
     }
     tables
 }
+
+#[test]
+fn unsupported() {
+    let data = Fixture::KalniaGlaze.data();
+    let weight = Definition {
+        design_space_segments: vec![Default::default()],
+        ..Default::default()
+    };
+    for mode in [
+        Mode::GlyphKeyed(Default::default()),
+        Mode::TableKeyed(Default::default()),
+        Mode::Mixed(Default::default()),
+    ] {
+        let options = Options {
+            mode,
+            base: Definition::from_code_points(0x20..0x7f),
+            ..Default::default()
+        };
+        assert!(encode(&data, &options).is_ok());
+        // Design-space segments are rejected wherever they are given.
+        for other in [
+            Options {
+                base: weight.clone(),
+                ..options.clone()
+            },
+            Options {
+                segments: vec![weight.clone()],
+                ..options.clone()
+            },
+            Options {
+                required: weight.clone(),
+                ..options.clone()
+            },
+        ] {
+            assert!(encode(&data, &other).is_err());
+        }
+    }
+}

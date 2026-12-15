@@ -190,9 +190,6 @@ pub(crate) fn plan(
     let segments = std::iter::once(None).chain(options.segments.iter().map(Some));
     for (index, segment) in segments.enumerate() {
         if let Some(segment) = segment {
-            if !segment.design_space_segments.is_empty() {
-                raise!("found a segment with design-space segments, which is not supported yet");
-            }
             definition.extend(segment);
         }
         // A state follows each given number of segments.

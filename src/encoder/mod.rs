@@ -70,6 +70,14 @@ pub struct Options {
 /// goes through [`subset`][crate::subset] is subject to its restrictions. The fully expanded
 /// font is equivalent to the original one.
 pub fn encode(font: &[u8], options: &Options) -> Result<Encoding> {
+    let definitions = [&options.base, &options.required];
+    if definitions
+        .into_iter()
+        .chain(&options.segments)
+        .any(|definition| !definition.design_space_segments.is_empty())
+    {
+        raise!("found a definition with design-space segments, which is not supported yet");
+    }
     let mut options = options.clone();
     let required = std::mem::take(&mut options.required);
     options.base.extend(&required);
