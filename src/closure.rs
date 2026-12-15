@@ -57,6 +57,29 @@ impl Closure {
         })
     }
 
+    // Return the feature tags of GSUB that are neither the default ones nor among those of the
+    // definitions given.
+    pub fn optional_feature_tags<'l, T>(&self, definitions: T) -> BTreeSet<Tag>
+    where
+        T: IntoIterator<Item = &'l Definition>,
+    {
+        let table = match self.gsub {
+            Some(ref table) => table,
+            _ => return Default::default(),
+        };
+        let mut feature_tags = self.feature_tags.clone();
+        for definition in definitions {
+            feature_tags.extend(definition.feature_tags.iter().copied());
+        }
+        table
+            .features()
+            .headers
+            .iter()
+            .map(|header| header.tag)
+            .filter(|tag| !feature_tags.contains(tag))
+            .collect()
+    }
+
     // Return the glyphs of the code points, including the variation sequences, closed over GSUB
     // given the default features and those of the definition, COLR, and composite glyphs.
     pub fn glyphs(&self, definition: &Definition) -> Result<BTreeSet<GlyphID>> {

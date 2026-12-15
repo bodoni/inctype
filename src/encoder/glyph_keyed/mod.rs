@@ -60,9 +60,14 @@ pub(crate) fn encode(
     let closure = Closure::read(&font)?;
     let mut segments = segments.to_vec();
     if specific.feature_segments {
-        segments.extend(closure.feature_segments(base, &segments));
+        // Each optional feature that is asked for nowhere gets a segment of its own.
+        let feature_tags = closure.optional_feature_tags(std::iter::once(base).chain(&segments));
+        segments.extend(feature_tags.into_iter().map(|tag| Definition {
+            feature_tags: [tag].into(),
+            ..Default::default()
+        }));
     }
-    let mut partition = closure.partition(base, &segments)?;
+    let mut partition = partition(&closure, base, &segments)?;
 
     // Collect the data of the glyphs, after placing the charstrings at the end of the CFF table.
     let cff_offset = normalize_cff(&mut font)?;
@@ -139,95 +144,6 @@ impl Default for Options {
             pair_threshold: 1024,
             feature_segments: true,
         }
-    }
-}
-
-impl Closure {
-    fn partition<'l>(
-        &self,
-        base: &Definition,
-        segments: &'l [Definition],
-    ) -> Result<Partition<'l>> {
-        let mut initial = self.glyphs(base)?;
-        let mut assigned = initial.clone();
-        let mut partition = Vec::with_capacity(segments.len());
-        for segment in segments {
-            let mut definition = base.clone();
-            definition.extend(segment);
-            let glyph_ids = self
-                .glyphs(&definition)?
-                .difference(&initial)
-                .copied()
-                .collect::<BTreeSet<_>>();
-            assigned.extend(glyph_ids.iter().copied());
-            partition.push((segment, glyph_ids));
-        }
-        // The segments with code points adding no glyphs cannot add any together with another
-        // segment either, since their code points lead to glyphs already in the initial font,
-        // which is not the case for the segments with feature tags. The glyphs needed only when
-        // two features are loaded together are left to the initial font.
-        let mut pairs = vec![];
-        for first in 0..segments.len() {
-            for second in (first + 1)..segments.len() {
-                let skip =
-                    |index: usize| !is_feature(&segments[index]) && partition[index].1.is_empty();
-                if skip(first)
-                    || skip(second)
-                    || (is_feature(&segments[first]) && is_feature(&segments[second]))
-                {
-                    continue;
-                }
-                let mut definition = base.clone();
-                definition.extend(&segments[first]);
-                definition.extend(&segments[second]);
-                let glyph_ids = self
-                    .glyphs(&definition)?
-                    .into_iter()
-                    .filter(|glyph_id| {
-                        !initial.contains(glyph_id)
-                            && !partition[first].1.contains(glyph_id)
-                            && !partition[second].1.contains(glyph_id)
-                    })
-                    .collect::<BTreeSet<_>>();
-                if !glyph_ids.is_empty() {
-                    assigned.extend(glyph_ids.iter().copied());
-                    pairs.push((first, second, glyph_ids));
-                }
-            }
-        }
-        // The glyphs that cannot be reached without the features of a segment, which are needed
-        // when those features are loaded together with several other segments, are placed into
-        // the patch of that segment, which is loaded whenever the features are.
-        let mut everything = base.clone();
-        for segment in segments {
-            everything.extend(segment);
-        }
-        let reachable = self.glyphs(&everything)?;
-        for index in 0..segments.len() {
-            if !is_feature(&segments[index]) {
-                continue;
-            }
-            let mut definition = everything.clone();
-            definition.feature_tags.retain(|tag| {
-                base.feature_tags.contains(tag) || !segments[index].feature_tags.contains(tag)
-            });
-            let other = self.glyphs(&definition)?;
-            let glyph_ids = reachable
-                .iter()
-                .filter(|glyph_id| !assigned.contains(glyph_id) && !other.contains(glyph_id))
-                .copied()
-                .collect::<BTreeSet<_>>();
-            assigned.extend(glyph_ids.iter().copied());
-            partition[index].1.extend(glyph_ids);
-        }
-        initial.extend(
-            (0..self.glyph_count as GlyphID).filter(|glyph_id| !assigned.contains(glyph_id)),
-        );
-        Ok(Partition {
-            initial,
-            segments: partition,
-            pairs,
-        })
     }
 }
 
@@ -322,6 +238,94 @@ fn normalize_cff(font: &mut Font) -> Result<Option<u32>> {
     };
     font.set(b"CFF ", data);
     Ok(Some(offset))
+}
+
+// Assign the glyphs to the initial font, the segments, and the pairs of segments.
+fn partition<'l>(
+    closure: &Closure,
+    base: &Definition,
+    segments: &'l [Definition],
+) -> Result<Partition<'l>> {
+    let mut initial = closure.glyphs(base)?;
+    let mut assigned = initial.clone();
+    let mut partition = Vec::with_capacity(segments.len());
+    for segment in segments {
+        let mut definition = base.clone();
+        definition.extend(segment);
+        let glyph_ids = closure
+            .glyphs(&definition)?
+            .difference(&initial)
+            .copied()
+            .collect::<BTreeSet<_>>();
+        assigned.extend(glyph_ids.iter().copied());
+        partition.push((segment, glyph_ids));
+    }
+    // The segments with code points adding no glyphs cannot add any together with another
+    // segment either, since their code points lead to glyphs already in the initial font,
+    // which is not the case for the segments with feature tags. The glyphs needed only when
+    // two features are loaded together are left to the initial font.
+    let mut pairs = vec![];
+    for first in 0..segments.len() {
+        for second in (first + 1)..segments.len() {
+            let skip =
+                |index: usize| !is_feature(&segments[index]) && partition[index].1.is_empty();
+            if skip(first)
+                || skip(second)
+                || (is_feature(&segments[first]) && is_feature(&segments[second]))
+            {
+                continue;
+            }
+            let mut definition = base.clone();
+            definition.extend(&segments[first]);
+            definition.extend(&segments[second]);
+            let glyph_ids = closure
+                .glyphs(&definition)?
+                .into_iter()
+                .filter(|glyph_id| {
+                    !initial.contains(glyph_id)
+                        && !partition[first].1.contains(glyph_id)
+                        && !partition[second].1.contains(glyph_id)
+                })
+                .collect::<BTreeSet<_>>();
+            if !glyph_ids.is_empty() {
+                assigned.extend(glyph_ids.iter().copied());
+                pairs.push((first, second, glyph_ids));
+            }
+        }
+    }
+    // The glyphs that cannot be reached without the features of a segment, which are needed
+    // when those features are loaded together with several other segments, are placed into
+    // the patch of that segment, which is loaded whenever the features are.
+    let mut everything = base.clone();
+    for segment in segments {
+        everything.extend(segment);
+    }
+    let reachable = closure.glyphs(&everything)?;
+    for index in 0..segments.len() {
+        if !is_feature(&segments[index]) {
+            continue;
+        }
+        let mut definition = everything.clone();
+        definition.feature_tags.retain(|tag| {
+            base.feature_tags.contains(tag) || !segments[index].feature_tags.contains(tag)
+        });
+        let other = closure.glyphs(&definition)?;
+        let glyph_ids = reachable
+            .iter()
+            .filter(|glyph_id| !assigned.contains(glyph_id) && !other.contains(glyph_id))
+            .copied()
+            .collect::<BTreeSet<_>>();
+        assigned.extend(glyph_ids.iter().copied());
+        partition[index].1.extend(glyph_ids);
+    }
+    initial.extend(
+        (0..closure.glyph_count as GlyphID).filter(|glyph_id| !assigned.contains(glyph_id)),
+    );
+    Ok(Partition {
+        initial,
+        segments: partition,
+        pairs,
+    })
 }
 
 // Replace the glyphs that are not in the initial font with empty ones. A stripped charstring

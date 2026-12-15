@@ -6,10 +6,8 @@ pub mod glyph_keyed;
 pub mod mixed;
 pub mod table_keyed;
 
-use std::collections::BTreeSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-use crate::closure::Closure;
 use crate::definition::Definition;
 use crate::patch::map::entry;
 use crate::set;
@@ -118,38 +116,6 @@ impl Default for Options {
             ]),
             quality: 11,
         }
-    }
-}
-
-impl Closure {
-    // Return a segment for each feature of GSUB that is neither a default one nor among the feature
-    // tags of the base or of the segments.
-    pub(crate) fn feature_segments(
-        &self,
-        base: &Definition,
-        segments: &[Definition],
-    ) -> Vec<Definition> {
-        let table = match self.gsub {
-            Some(ref table) => table,
-            _ => return vec![],
-        };
-        let mut feature_tags = self.feature_tags.clone();
-        for definition in std::iter::once(base).chain(segments) {
-            feature_tags.extend(definition.feature_tags.iter().copied());
-        }
-        table
-            .features()
-            .headers
-            .iter()
-            .map(|header| header.tag)
-            .filter(|tag| !feature_tags.contains(tag))
-            .collect::<BTreeSet<_>>()
-            .into_iter()
-            .map(|tag| Definition {
-                feature_tags: BTreeSet::from([tag]),
-                ..Default::default()
-            })
-            .collect()
     }
 }
 

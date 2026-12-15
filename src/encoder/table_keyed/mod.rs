@@ -205,11 +205,11 @@ pub(crate) fn plan(
         // A feature that adds no glyphs works as it is, since its rules are kept whole.
         let glyph_ids = closure.glyphs(&definition)?;
         let mut feature_tags = BTreeSet::new();
-        for segment in closure.feature_segments(&definition, &[]) {
+        for tag in closure.optional_feature_tags([&definition]) {
             let mut other = definition.clone();
-            other.extend(&segment);
+            other.feature_tags.insert(tag);
             if closure.glyphs(&other)? != glyph_ids {
-                feature_tags.extend(segment.feature_tags);
+                feature_tags.insert(tag);
             }
         }
         if code_points.is_empty() && feature_tags.is_empty() {
