@@ -338,7 +338,7 @@ pub fn compare(one: &[u8], other: &[u8]) {
     }
 }
 
-fn write(tables: &Tables) -> Vec<u8> {
+pub fn write(tables: &Tables) -> Vec<u8> {
     let mut tape = Cursor::new(vec![]);
     ok!(truetype::write(
         &mut tape,

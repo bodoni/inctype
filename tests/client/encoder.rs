@@ -10,7 +10,7 @@ use inctype::encoder::{Mode, Options};
 use inctype::patch::Map;
 use inctype::tape::Read;
 use inctype::template::Operation;
-use inctype::{Template, apply, encode};
+use inctype::{Template, apply, encode, subset};
 use opentype::Font;
 use opentype::postscript::compact1::FontSet;
 use opentype::tables::GlyphVariations;
@@ -19,8 +19,8 @@ use truetype::Tag;
 use truetype::tables::glyph_data;
 use truetype::tables::{CharacterMapping, FontHeader, GlyphMapping, MaximumProfile};
 
-use crate::client::applier::{compare, run};
-use crate::support::{Fixture, select, select_code_points, select_subset};
+use crate::client::applier::{compare, run, write};
+use crate::support::{Fixture, select, select_code_points, select_subset, tables};
 
 #[derive(Debug, Default, Eq, PartialEq)]
 struct Glyphs {
@@ -209,31 +209,65 @@ fn table_keyed() {
         Fixture::SourceSerifPro,
     ] {
         let data = fixture.data();
-        let options = Options {
+        let mut options = Options {
             mode: Mode::TableKeyed,
             template: Template::from_iter([Operation::ID32, Operation::Literal(".iftk".into())]),
-            quality: 9,
+            quality: 5,
             ..segment(&data, 20)
         };
+        options.segments.truncate(3);
         let encoding = ok!(encode(&data, &options));
         assert!(encoding.font.len() < data.len());
-        assert_eq!(encoding.patches.len(), 1);
-        assert_eq!(encoding.patches[0].0, "04.iftk");
+        let urls = encoding
+            .patches
+            .iter()
+            .map(|(url, _)| url.clone())
+            .collect::<Vec<_>>();
+        // The last patch gives the original font, and it follows those of the segments unless
+        // they cover the font.
+        let count = options.segments.len();
+        assert!(urls.len() == count || urls.len() == count + 1);
+        assert_eq!(
+            urls,
+            ["04.iftk", "08.iftk", "0C.iftk", "0G.iftk"][..urls.len()]
+        );
         let patches = encoding.patches.iter().cloned().collect::<HashMap<_, _>>();
 
-        // The client and the applier need nothing for the base, and they get the tables of the
-        // original font, without any patch map, for a code point outside the base.
+        // The client and the applier need nothing for the base.
         let (steps, font) = run(&encoding.font, &options.base, &patches);
         assert!(steps.is_empty());
         compare(&font, &encoding.font);
-        let code_point = ok!(options.segments[0].code_points.first().copied());
-        let definition = Definition::from_code_points([code_point]);
-        let (steps, font) = run(&encoding.font, &definition, &patches);
-        assert_eq!(steps, [["04.iftk"]]);
-        compare(&font, &data);
 
-        // An optional feature changing glyphs does the same, and one that does not, such as
-        // kerning, does nothing.
+        // A code point of a segment takes the patches up to the one of the segment, one at a
+        // time, which gives the subset for the base and the segments so far.
+        let mut definition = options.base.clone();
+        for (index, segment) in options.segments.iter().enumerate() {
+            definition.extend(segment);
+            let code_point = ok!(segment.code_points.first().copied());
+            let (steps, font) = run(
+                &encoding.font,
+                &Definition::from_code_points([code_point]),
+                &patches,
+            );
+            assert_eq!(steps.concat(), urls[..index + 1]);
+            assert!(steps.iter().all(|step| step.len() == 1));
+            if index + 1 == urls.len() {
+                compare(&font, &data);
+                continue;
+            }
+            let expected = ok!(subset(
+                &data,
+                &definition,
+                &inctype::subsetter::Options { renumber: true },
+            ));
+            let mut font = tables(&font);
+            font.retain(|(tag, _)| tag != b"IFT ");
+            compare(&write(&font), &expected);
+        }
+
+        // Everything takes all the patches, which gives the tables of the original font
+        // without any patch map, and so does an optional feature changing glyphs, whereas one
+        // that does not, such as kerning, takes nothing.
         let other = ok!(OtherPatchMap::new(&ok!(FontRef::new(&encoding.font))));
         let map: Map = ok!(Cursor::new(table(&encoding.font, b"IFT ")).take());
         let feature_tags = map
@@ -241,6 +275,17 @@ fn table_keyed() {
             .iter()
             .flat_map(|entry| entry.feature_tags.iter().copied())
             .collect::<Vec<_>>();
+        let cmap: CharacterMapping = ok!(Cursor::new(table(&data, b"cmap")).take());
+        let definition = Definition {
+            code_points: ok!(ok!(cmap.select()).mapping::<u32>())
+                .into_keys()
+                .collect(),
+            feature_tags: feature_tags.iter().copied().collect(),
+            ..Default::default()
+        };
+        let (steps, font) = run(&encoding.font, &definition, &patches);
+        assert_eq!(steps.concat(), urls);
+        compare(&font, &data);
         if let Some(feature_tag) = feature_tags.first() {
             let definition = Definition {
                 code_points: options.base.code_points.clone(),
@@ -249,7 +294,7 @@ fn table_keyed() {
             };
             assert_eq!(select_subset(&other, &definition), ["04.iftk"]);
             let (steps, font) = run(&encoding.font, &definition, &patches);
-            assert_eq!(steps, [["04.iftk"]]);
+            assert_eq!(steps.concat(), urls);
             compare(&font, &data);
         }
         let definition = Definition {

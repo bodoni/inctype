@@ -362,45 +362,75 @@ fn table_keyed() {
         Fixture::SourceSerifPro,
     ] {
         let data = fixture.data();
-        let options = Options {
+        let mut options = Options {
             mode: Mode::TableKeyed,
-            quality: 9,
+            quality: 5,
             ..segment(&data, 20)
         };
+        options.segments.truncate(2);
         let encoding = ok!(encode(&data, &options));
-
-        // The initial font is the subset for the base preceded by the patch map.
-        let subset = ok!(subset(
-            &data,
-            &options.base,
-            &inctype::subsetter::Options { renumber: true },
-        ));
-        let initial = tables(&encoding.font);
-        let rest = initial
-            .iter()
-            .filter(|(tag, _)| tag != b"IFT ")
-            .cloned()
-            .collect::<Vec<_>>();
-        assert_eq!(rest.len() + 1, initial.len());
-        assert!(normalize(rest) == normalize(tables(&subset)));
         assert!(encoding.font.len() < data.len());
+        let count = encoding.patches.len();
+        assert!(count == 2 || count == 3);
 
-        // The base needs nothing, and anything else gives the tables of the original font.
-        assert!(ok!(select(&encoding.font, &options.base)).is_empty());
-        let font = ok!(extend(&encoding.font, &options.base, |_| unreachable!()));
-        assert_eq!(tables(&font), initial);
-        let definition =
-            Definition::from_code_points(options.segments[0].code_points.iter().copied().take(1));
-        assert_eq!(ok!(select(&encoding.font, &definition)), ["04.ifgk"]);
-        let font = ok!(extend(&encoding.font, &definition, |url| {
-            assert_eq!(url, encoding.patches[0].0);
-            Ok(encoding.patches[0].1.clone())
-        }));
-        assert!(normalize(tables(&font)) == normalize(tables(&data)));
+        // Each state is the subset for the base and the segments so far with a patch map, and
+        // the last one has the tables of the original font and no patch map.
+        let fetch = |url: &str| {
+            let patch = ok!(encoding.patches.iter().find(|(other, _)| other == url));
+            Ok(patch.1.clone())
+        };
+        // Everything is the code points and the optional features changing glyphs.
+        let cmap: CharacterMapping = ok!(Cursor::new(table(&data, b"cmap")).take());
+        let map: Map = ok!(Cursor::new(table(&encoding.font, b"IFT ")).take());
+        let everything = Definition {
+            code_points: ok!(ok!(cmap.select()).mapping::<u32>())
+                .into_keys()
+                .collect(),
+            feature_tags: map
+                .entries
+                .iter()
+                .flat_map(|entry| entry.feature_tags.iter().copied())
+                .collect(),
+            ..Default::default()
+        };
+        let mut definition = options.base.clone();
+        for index in 0..count + 1 {
+            if index > 0 && index <= options.segments.len() {
+                definition.extend(&options.segments[index - 1]);
+            }
+            let request = if index < count {
+                &definition
+            } else {
+                &everything
+            };
+            let font = ok!(extend(&encoding.font, request, fetch));
+            let expected = if index < count {
+                assert_eq!(
+                    ok!(select(&font, &everything)),
+                    [encoding.patches[index].0.clone()],
+                );
+                ok!(subset(
+                    &data,
+                    &definition,
+                    &inctype::subsetter::Options { renumber: true },
+                ))
+            } else {
+                data.clone()
+            };
+            let mut font = tables(&font);
+            font.retain(|(tag, _)| tag != b"IFT ");
+            assert!(normalize(font) == normalize(tables(&expected)));
+        }
 
         // The outcome is the same from one run to another.
         let other = ok!(encode(&data, &options));
         assert!(other.font == encoding.font && other.patches == encoding.patches);
+
+        // Without segments, a single patch gives the original font.
+        options.segments.clear();
+        let other = ok!(encode(&data, &options));
+        assert_eq!(other.font.len(), encoding.font.len());
+        assert_eq!(other.patches.len(), 1);
     }
 
     // The optional features alone select the patch when the base has all the code points, and

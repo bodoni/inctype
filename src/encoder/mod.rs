@@ -31,9 +31,10 @@ pub enum Mode {
     /// glyph-keyed patches, one for each segment. The patches are independent of each other.
     #[default]
     GlyphKeyed,
-    /// The initial font is a subset for the base with the glyphs renumbered, and a single
-    /// table-keyed patch turns it into the original font whenever anything else is needed. The
-    /// segments are disregarded.
+    /// The initial font is a subset for the base with the glyphs renumbered, and table-keyed
+    /// patches turn it into the subsets for the base extended with the segments one after
+    /// another in their order and finally into the original font. Each patch applies only to
+    /// the font that the previous one gives, and hence a segment comes with those before it.
     TableKeyed,
 }
 
@@ -67,10 +68,12 @@ pub struct Options {
 /// together, such as ligatures, are loaded when both are. The fully expanded font is equivalent to
 /// the original one.
 ///
-/// With a table-keyed patch, the initial font is what [`subset`][crate::subset] gives for the
-/// base with the glyphs renumbered, and it is subject to the same restrictions. The patch is
-/// selected by any code point of the font and any optional feature of `GSUB` outside the base,
-/// and the fully expanded font has the tables of the original one and no patch map.
+/// With table-keyed patches, the initial font is what [`subset`][crate::subset] gives for the
+/// base with the glyphs renumbered, and it is subject to the same restrictions, as are the
+/// fonts that the patches give for the base extended with the segments one after another. The
+/// next patch is selected by any code point of the font and any optional feature of `GSUB`
+/// that are not covered yet. The last patch gives the tables of the original font and no patch
+/// map. The segments that add nothing are skipped.
 pub fn encode(font: &[u8], options: &Options) -> Result<Encoding> {
     match options.mode {
         Mode::GlyphKeyed => glyph_keyed::encode(font, options),
