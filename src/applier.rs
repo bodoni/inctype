@@ -9,14 +9,29 @@ use truetype::Tag;
 use truetype::tape::Read;
 
 use crate::definition::Definition;
-use crate::font::Font;
+use crate::font::{Font, GLYPH_TAGS};
 use crate::patch::glyph_keyed::Patches;
+use crate::patch::map::entry;
 use crate::patch::{Format, GlyphKeyed, Map, TableKeyed};
 use crate::{Result, value};
 
 // The specification prescribes these limits on the patches applied when extending a font.
 const MAX_INVALIDATING_PATCH_COUNT: usize = 100;
 const MAX_PATCH_COUNT: usize = 2000;
+
+// The glyph patches of a patch with its URL and the index of the patch map that it belongs to.
+struct GlyphPatch<'l> {
+    map: usize,
+    url: &'l str,
+    patches: Patches,
+}
+
+// A patch map of a font with its tag and the URL of the patch of each entry, if any.
+struct Listing {
+    tag: [u8; 4],
+    map: Map,
+    urls: Vec<Option<String>>,
+}
 
 /// Apply patches to a font.
 ///
@@ -35,7 +50,7 @@ pub fn apply(font: &[u8], patches: &[(String, Vec<u8>)]) -> Result<Vec<u8>> {
     if let Some((index, patch)) = read_table_patch(&maps, patches)? {
         // The specification prescribes the identifier of the patch to be the one of the patch
         // map that lists the patch.
-        if patch.compatibility_id != maps[index].1.compatibility_id {
+        if patch.compatibility_id != maps[index].map.compatibility_id {
             raise!("found a patch incompatible with the font");
         }
         replace_tables(&mut font, &patch)?;
@@ -47,8 +62,8 @@ pub fn apply(font: &[u8], patches: &[(String, Vec<u8>)]) -> Result<Vec<u8>> {
     // taken from there regardless of the patch map that a patch belongs to.
     let cff_offset = maps
         .iter()
-        .find(|(tag, _)| tag == b"IFT ")
-        .and_then(|(_, map)| map.cff_offset);
+        .find(|listing| &listing.tag == b"IFT ")
+        .and_then(|listing| listing.map.cff_offset);
     replace_glyphs(&mut font, replacements, cff_offset)?;
     mark_ignored(&mut font, &mut maps, &patches)?;
     font.write()
@@ -117,33 +132,36 @@ pub fn select(font: &[u8], definition: &Definition) -> Result<Vec<String>> {
         .collect())
 }
 
+impl Listing {
+    // Return the format of the patch of an entry, which is the one of the patch map unless the
+    // entry has its own.
+    fn format(&self, entry: &entry::Record) -> Format {
+        entry.patch_format.unwrap_or(self.map.patch_format)
+    }
+}
+
 // Return the URLs and the formats of the patches to apply next in the order of application:
 // the first match with full invalidation alone, or else, for each patch map, the first match
 // with partial invalidation or all the matches without invalidation. Among several matches
 // with invalidation, the largest intersection wins, and the earliest entry among equals.
-fn choose(maps: &[([u8; 4], Map)], definition: &Definition) -> Result<Vec<(String, Format)>> {
+fn choose(maps: &[Listing], definition: &Definition) -> Result<Vec<(String, Format)>> {
     // The specification forbids the patch maps to share the identifier.
-    if let [(_, one), (_, other)] = maps
-        && one.compatibility_id == other.compatibility_id
+    if let [one, other] = maps
+        && one.map.compatibility_id == other.map.compatibility_id
     {
         raise!("found patch maps with the same compatibility identifier");
     }
-    let urls = maps
-        .iter()
-        .map(|(_, map)| map.urls())
-        .collect::<Result<Vec<_>>>()?;
     let mut full = None;
     let mut partial = vec![None; maps.len()];
     let mut rest = vec![vec![]; maps.len()];
-    for (i, (_, map)) in maps.iter().enumerate() {
-        let urls = &urls[i];
+    for (i, listing) in maps.iter().enumerate() {
+        let map = &listing.map;
         for j in map.intersect(definition)? {
-            let entry = &map.entries[j];
-            let url = match urls[j].first() {
-                Some(url) => url,
+            let url = match listing.urls[j] {
+                Some(ref url) => url,
                 _ => continue,
             };
-            let format = entry.patch_format.unwrap_or(map.patch_format);
+            let format = listing.format(&map.entries[j]);
             // The largest intersection wins, and the earliest entry among equals.
             let slot = match format {
                 Format::TableKeyedFull => &mut full,
@@ -184,13 +202,13 @@ fn choose(maps: &[([u8; 4], Map)], definition: &Definition) -> Result<Vec<(Strin
 // Return the replacements for each table and glyph. When several patches carry the same glyph,
 // the first one wins.
 fn collect_glyph_replacements(
-    patches: &[(usize, &str, Patches)],
+    patches: &[GlyphPatch],
 ) -> Result<BTreeMap<Tag, BTreeMap<u32, Vec<u8>>>> {
     let mut replacements = BTreeMap::<Tag, BTreeMap<u32, Vec<u8>>>::new();
-    for (_, _, patches) in patches {
+    for GlyphPatch { patches, .. } in patches {
         for (i, tag) in patches.tags.iter().enumerate() {
             match &tag.0 {
-                b"CFF " | b"glyf" | b"gvar" => {}
+                tag if GLYPH_TAGS.contains(&tag) => {}
                 b"CFF2" => raise!("found a patch for CFF2, which is not supported yet"),
                 // The specification prescribes ignoring other tables.
                 _ => continue,
@@ -209,25 +227,20 @@ fn collect_glyph_replacements(
 }
 
 // Mark the entries that refer to the patches as ignored, and write the patch maps that changed.
-fn mark_ignored(
-    font: &mut Font,
-    maps: &mut [([u8; 4], Map)],
-    patches: &[(usize, &str, Patches)],
-) -> Result<()> {
-    for (index, (tag, map)) in maps.iter_mut().enumerate() {
-        let entry_urls = map.urls()?;
+fn mark_ignored(font: &mut Font, maps: &mut [Listing], patches: &[GlyphPatch]) -> Result<()> {
+    for (index, listing) in maps.iter_mut().enumerate() {
         let mut modified = false;
-        for (entry, entry_urls) in map.entries.iter_mut().zip(entry_urls) {
-            let matches = patches.iter().any(|(other, url, _)| {
-                *other == index && entry_urls.first().map(String::as_str) == Some(*url)
-            });
+        for (entry, url) in listing.map.entries.iter_mut().zip(&listing.urls) {
+            let matches = patches
+                .iter()
+                .any(|patch| patch.map == index && url.as_deref() == Some(patch.url));
             if matches && !entry.flags.is_ignored() {
                 entry.flags.set_ignored();
                 modified = true;
             }
         }
         if modified {
-            font.set(tag, value::Write::to_bytes(map)?);
+            font.set(&listing.tag, value::Write::to_bytes(&listing.map)?);
         }
     }
     Ok(())
@@ -280,32 +293,43 @@ fn measure(map: &Map, index: usize, definition: &Definition) -> Result<(usize, u
     Ok((code_points.len(), feature_tags.len()))
 }
 
-// Return the glyph patches with their URLs and the indices of the patch maps that they belong
-// to, as identified by the compatibility identifiers.
+// Return the glyph patches, which belong to the patch maps with the same compatibility
+// identifiers.
 fn read_glyph_patches<'l>(
-    maps: &[([u8; 4], Map)],
+    maps: &[Listing],
     patches: &'l [(String, Vec<u8>)],
-) -> Result<Vec<(usize, &'l str, Patches)>> {
+) -> Result<Vec<GlyphPatch<'l>>> {
     let mut values = Vec::with_capacity(patches.len());
     for (url, data) in patches {
         let patch: GlyphKeyed = Cursor::new(data).take()?;
         let index = match maps
             .iter()
-            .position(|(_, map)| map.compatibility_id == patch.compatibility_id)
+            .position(|listing| listing.map.compatibility_id == patch.compatibility_id)
         {
             Some(index) => index,
             _ => raise!("found a patch incompatible with the font ({url})"),
         };
-        values.push((index, url.as_str(), patch.patches()?));
+        values.push(GlyphPatch {
+            map: index,
+            url,
+            patches: patch.patches()?,
+        });
     }
     Ok(values)
 }
 
-fn read_maps(font: &Font) -> Result<Vec<([u8; 4], Map)>> {
+fn read_maps(font: &Font) -> Result<Vec<Listing>> {
     let mut maps = vec![];
     for tag in [b"IFT ", b"IFTX"] {
         if let Some(map) = font.take::<Map>(tag)? {
-            maps.push((*tag, map));
+            // Only the first URL of an entry is made use of.
+            let urls = map.urls()?;
+            let urls = urls.into_iter().map(|urls| urls.into_iter().next());
+            maps.push(Listing {
+                tag: *tag,
+                urls: urls.collect(),
+                map,
+            });
         }
     }
     if maps.is_empty() {
@@ -318,7 +342,7 @@ fn read_maps(font: &Font) -> Result<Vec<([u8; 4], Map)>> {
 // it: the first one with full invalidation, or else the first one listed by each patch map in
 // their order.
 fn read_table_patch(
-    maps: &[([u8; 4], Map)],
+    maps: &[Listing],
     patches: &[(String, Vec<u8>)],
 ) -> Result<Option<(usize, TableKeyed)>> {
     let mut found: Option<(bool, usize, &[u8])> = None;
@@ -327,13 +351,12 @@ fn read_table_patch(
             continue;
         }
         let mut listed = false;
-        for (index, (_, map)) in maps.iter().enumerate() {
-            let urls = map.urls()?;
-            for (entry, urls) in map.entries.iter().zip(urls) {
-                if entry.flags.is_ignored() || urls.first() != Some(url) {
+        for (index, listing) in maps.iter().enumerate() {
+            for (entry, other) in listing.map.entries.iter().zip(&listing.urls) {
+                if entry.flags.is_ignored() || other.as_ref() != Some(url) {
                     continue;
                 }
-                let partial = match entry.patch_format.unwrap_or(map.patch_format) {
+                let partial = match listing.format(entry) {
                     Format::TableKeyedFull => false,
                     Format::TableKeyedPartial => true,
                     Format::GlyphKeyed => continue,
