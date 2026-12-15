@@ -51,6 +51,10 @@ pub struct Options {
     pub base: Definition,
     /// The subset definitions turned into patches, which defaults to none.
     pub segments: Vec<Definition>,
+    /// The subset definition covered by the initial font in addition to the base, whatever the
+    /// segments, which defaults to the dotted circle, U+25CC. It is for what a text does not
+    /// ask for and gets anyway, as marks without a base, which are shown on the circle.
+    pub required: Definition,
     /// The template of the URLs of the patches, which defaults to the identifier followed by
     /// `.ift`.
     pub template: template::Record,
@@ -66,6 +70,16 @@ pub struct Options {
 /// goes through [`subset`][crate::subset] is subject to its restrictions. The fully expanded
 /// font is equivalent to the original one.
 pub fn encode(font: &[u8], options: &Options) -> Result<Encoding> {
+    let mut options = options.clone();
+    let required = std::mem::take(&mut options.required);
+    options.base.extend(&required);
+    // What the initial font covers is not to be asked for again.
+    for segment in options.segments.iter_mut() {
+        segment
+            .code_points
+            .retain(|code_point| !options.base.code_points.contains(code_point));
+    }
+    let options = &options;
     match options.mode {
         Mode::GlyphKeyed(ref specific) => glyph_keyed::encode(font, options, specific),
         Mode::TableKeyed(ref specific) => table_keyed::encode(font, options, specific),
@@ -86,6 +100,7 @@ impl Default for Options {
             mode: Default::default(),
             base: Default::default(),
             segments: Default::default(),
+            required: Definition::from_code_points([0x25cc]),
             template: template::Record::from_iter([
                 template::Operation::ID32,
                 template::Operation::Literal(".ift".into()),

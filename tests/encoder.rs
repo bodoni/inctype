@@ -313,6 +313,45 @@ fn pairs() {
 }
 
 #[test]
+fn required() {
+    const DOTTED_CIRCLE: u32 = 0x25cc;
+    const EN_DASH: u32 = 0x2013;
+
+    let data = Fixture::HindMysuru.data();
+    for mode in [
+        Mode::GlyphKeyed(Default::default()),
+        Mode::TableKeyed(Default::default()),
+        Mode::Mixed(Default::default()),
+    ] {
+        // Both are in a segment, and yet nothing is needed for what is required, which is the
+        // dotted circle by default.
+        let mut options = Options {
+            mode,
+            base: Definition::from_code_points(0x20..0x7f),
+            segments: vec![Definition::from_code_points(0x2000..0x2600)],
+            ..Default::default()
+        };
+        let needs = |font: &[u8], code_point| {
+            !ok!(select(font, &Definition::from_code_points([code_point]))).is_empty()
+        };
+        let encoding = ok!(encode(&data, &options));
+        assert!(!needs(&encoding.font, DOTTED_CIRCLE));
+        assert!(needs(&encoding.font, EN_DASH));
+
+        options.required = Definition::from_code_points([EN_DASH]);
+        let other = ok!(encode(&data, &options));
+        assert!(needs(&other.font, DOTTED_CIRCLE));
+        assert!(!needs(&other.font, EN_DASH));
+
+        options.required = Default::default();
+        let other = ok!(encode(&data, &options));
+        assert!(needs(&other.font, DOTTED_CIRCLE));
+        assert!(needs(&other.font, EN_DASH));
+        assert!(other.font.len() < encoding.font.len());
+    }
+}
+
+#[test]
 fn round_trip() {
     for fixture in [
         Fixture::CrimsonText,
@@ -574,6 +613,8 @@ fn segment(data: &[u8], size: usize) -> Options {
     Options {
         mode: Mode::GlyphKeyed(Default::default()),
         base: Definition::from_code_points(base.iter().copied()),
+        // The states are compared with subsets for exactly what is asked for.
+        required: Default::default(),
         segments: rest
             .chunks(size)
             .map(|chunk| Definition::from_code_points(chunk.iter().copied()))

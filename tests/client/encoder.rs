@@ -150,6 +150,7 @@ fn mixed() {
                     ..Default::default()
                 }),
                 template: Template::from_iter([Operation::Literal("foo/".into()), Operation::ID32]),
+                required: Default::default(),
                 quality: 5,
                 ..segment(&data, 20)
             };
@@ -352,6 +353,7 @@ fn table_keyed() {
         let mut options = Options {
             mode: Mode::TableKeyed(Default::default()),
             template: Template::from_iter([Operation::ID32, Operation::Literal(".iftk".into())]),
+            required: Default::default(),
             quality: 5,
             ..segment(&data, 20)
         };
@@ -497,6 +499,8 @@ fn segment(data: &[u8], size: usize) -> Options {
     Options {
         mode: Mode::GlyphKeyed(Default::default()),
         base: Definition::from_code_points(base.iter().copied()),
+        // The states are compared with subsets for exactly what is asked for.
+        required: Default::default(),
         segments: rest
             .chunks(size)
             .map(|chunk| Definition::from_code_points(chunk.iter().copied()))
