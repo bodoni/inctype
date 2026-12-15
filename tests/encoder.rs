@@ -5,11 +5,11 @@ use std::collections::BTreeSet;
 use std::io::Cursor;
 
 use inctype::definition::Definition;
-use inctype::encoder::Options;
+use inctype::encoder::{Mode, Options};
 use inctype::patch::{GlyphKeyed, Map};
 use inctype::tape::Read;
 use inctype::template::Operation;
-use inctype::{Encoding, Template, apply, encode};
+use inctype::{Encoding, Template, apply, encode, extend, select, subset};
 use opentype::Font;
 use opentype::postscript::compact1::FontSet;
 use opentype::tables::GlyphVariations;
@@ -17,7 +17,7 @@ use truetype::Tag;
 use truetype::tables::glyph_data;
 use truetype::tables::{CharacterMapping, FontHeader, GlyphMapping, MaximumProfile};
 
-use crate::support::Fixture;
+use crate::support::{Fixture, tables};
 
 // The glyphs of a font as stored in the tables that glyph-keyed patches apply to.
 #[derive(Debug, Default, Eq, PartialEq)]
@@ -352,6 +352,79 @@ impl Glyphs {
     }
 }
 
+#[test]
+fn table_keyed() {
+    for fixture in [
+        Fixture::CrimsonText,
+        Fixture::Gingham,
+        Fixture::HindMysuru,
+        Fixture::KalniaGlaze,
+        Fixture::SourceSerifPro,
+    ] {
+        let data = fixture.data();
+        let options = Options {
+            mode: Mode::TableKeyed,
+            quality: 9,
+            ..segment(&data, 20)
+        };
+        let encoding = ok!(encode(&data, &options));
+
+        // The initial font is the subset for the base preceded by the patch map.
+        let subset = ok!(subset(
+            &data,
+            &options.base,
+            &inctype::subsetter::Options { renumber: true },
+        ));
+        let initial = tables(&encoding.font);
+        let rest = initial
+            .iter()
+            .filter(|(tag, _)| tag != b"IFT ")
+            .cloned()
+            .collect::<Vec<_>>();
+        assert_eq!(rest.len() + 1, initial.len());
+        assert!(normalize(rest) == normalize(tables(&subset)));
+        assert!(encoding.font.len() < data.len());
+
+        // The base needs nothing, and anything else gives the tables of the original font.
+        assert!(ok!(select(&encoding.font, &options.base)).is_empty());
+        let font = ok!(extend(&encoding.font, &options.base, |_| unreachable!()));
+        assert_eq!(tables(&font), initial);
+        let definition =
+            Definition::from_code_points(options.segments[0].code_points.iter().copied().take(1));
+        assert_eq!(ok!(select(&encoding.font, &definition)), ["04.ifgk"]);
+        let font = ok!(extend(&encoding.font, &definition, |url| {
+            assert_eq!(url, encoding.patches[0].0);
+            Ok(encoding.patches[0].1.clone())
+        }));
+        assert!(normalize(tables(&font)) == normalize(tables(&data)));
+
+        // The outcome is the same from one run to another.
+        let other = ok!(encode(&data, &options));
+        assert!(other.font == encoding.font && other.patches == encoding.patches);
+    }
+
+    // The optional features alone select the patch when the base has all the code points, and
+    // there is nothing to load when it has the features too.
+    let data = Fixture::SourceSerifPro.data();
+    let cmap: CharacterMapping = ok!(Cursor::new(table(&data, b"cmap")).take());
+    let mut options = Options {
+        mode: Mode::TableKeyed,
+        base: Definition::from_code_points(ok!(ok!(cmap.select()).mapping::<u32>()).into_keys()),
+        quality: 5,
+        ..Default::default()
+    };
+    let encoding = ok!(encode(&data, &options));
+    assert_eq!(encoding.patches.len(), 1);
+    let map: Map = ok!(Cursor::new(table(&encoding.font, b"IFT ")).take());
+    assert_eq!(map.entries.len(), 1);
+    assert!(map.entries[0].code_points.is_none());
+    assert!(map.entries[0].feature_tags.contains(&Tag(*b"onum")));
+    options.base.feature_tags = map.entries[0].feature_tags.iter().copied().collect();
+    let encoding = ok!(encode(&data, &options));
+    assert!(encoding.patches.is_empty());
+    assert!(encoding.font == data);
+}
+
 fn get<'l>(data: &'l [u8], tag: &[u8; 4]) -> Option<&'l [u8]> {
     let font = ok!(Font::read(&mut Cursor::new(data)));
     font.offsets
@@ -359,6 +432,18 @@ fn get<'l>(data: &'l [u8], tag: &[u8; 4]) -> Option<&'l [u8]> {
         .iter()
         .find(|record| record.tag == Tag(*tag))
         .map(|record| &data[record.offset as usize..(record.offset + record.size) as usize])
+}
+
+// Sort tables and reset the checksum of the whole font, which depends on how the font is
+// written.
+fn normalize(mut tables: Vec<(Tag, Vec<u8>)>) -> Vec<(Tag, Vec<u8>)> {
+    tables.sort();
+    for (tag, data) in tables.iter_mut() {
+        if tag == b"head" {
+            data[8..12].fill(0);
+        }
+    }
+    tables
 }
 
 // Return options with the code points of a font split into a base and segments of a given size.

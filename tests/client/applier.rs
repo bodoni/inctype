@@ -244,7 +244,7 @@ fn map(compatibility_id: [u32; 4], format: Format, prefix: &str, entries: &[&[u3
 // Extend a font step by step using the client and all at once using the applier, checking that
 // the selection is the same at each step and so is the outcome, and return the URLs applied at
 // each step and the outcome.
-fn run(
+pub fn run(
     font: &[u8],
     definition: &Definition,
     patches: &HashMap<String, Vec<u8>>,
@@ -320,7 +320,7 @@ fn applied(statuses: &HashMap<PatchUrl, UrlStatus>) -> BTreeSet<String> {
 
 // Check that two fonts have the same tables regardless of their order and of the checksum of
 // the whole font, which depends on how the font is written.
-fn compare(one: &[u8], other: &[u8]) {
+pub fn compare(one: &[u8], other: &[u8]) {
     let read = |data: &[u8]| {
         let mut tables = tables(data).into_iter().collect::<BTreeMap<_, _>>();
         if let Some(data) = tables.get_mut(&Tag(*b"head")) {

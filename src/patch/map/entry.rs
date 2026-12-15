@@ -206,6 +206,12 @@ impl Flags {
         self.0 |= 0b0000_0001;
     }
 
+    /// Mark the presence of identifiers.
+    #[inline]
+    pub fn set_ids(&mut self) {
+        self.0 |= 0b0000_0100;
+    }
+
     /// Mark as ignored.
     #[inline]
     pub fn set_ignored(&mut self) {

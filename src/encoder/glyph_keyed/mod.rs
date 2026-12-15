@@ -1,16 +1,13 @@
-//! The encoder of [incremental fonts][1].
-//!
-//! [1]: https://www.w3.org/TR/IFT/#encoding
+//! The encoder with glyph-keyed patches.
 
 use std::collections::BTreeSet;
-use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::Cursor;
 
 use opentype::postscript::compact1::{FontSet, Number, Operator};
 use truetype::tape::Read;
 use truetype::{GlyphID, Tag, u24};
 
-use crate::bit_set;
+use super::{Encoding, Options, create_entry, derive_compatibility_id};
 use crate::closure::Closure;
 use crate::definition::Definition;
 use crate::font::{Font, GLYPH_TAGS};
@@ -18,16 +15,7 @@ use crate::patch::glyph_keyed::Patches;
 use crate::patch::map::entry;
 use crate::patch::{Format, GlyphKeyed, Map};
 use crate::value::Write;
-use crate::{Result, template, value};
-
-/// An incremental encoding of a font.
-#[derive(Clone, Debug)]
-pub struct Encoding {
-    /// The initial font.
-    pub font: Vec<u8>,
-    /// The patches with their URLs.
-    pub patches: Vec<(String, Vec<u8>)>,
-}
+use crate::{Result, value};
 
 // The glyphs of the initial font, those of each segment in addition to the base, and those
 // needed only when two segments, given by their indices, are loaded together. The glyphs needed
@@ -38,32 +26,8 @@ struct Partition<'l> {
     pairs: Vec<(usize, usize, BTreeSet<GlyphID>)>,
 }
 
-/// Options of the encoder.
-#[derive(Clone, Debug)]
-pub struct Options {
-    /// The subset definition covered by the initial font, which defaults to an empty one.
-    pub base: Definition,
-    /// The subset definitions turned into patches, which defaults to none.
-    pub segments: Vec<Definition>,
-    /// The template of the URLs of the patches, which defaults to the identifier followed by
-    /// `.ifgk`.
-    pub template: template::Record,
-    /// The size in bytes starting from which glyphs needed only by two segments together get a
-    /// patch of their own, which defaults to 1024; smaller ones go into the patch of one of the
-    /// two segments.
-    pub pair_threshold: usize,
-    /// The quality of compression from 0, which is the fastest, to 11, which gives the smallest
-    /// patches and is the default.
-    pub quality: u32,
-}
-
-/// Encode a font using glyph-keyed patches.
-///
-/// The initial font covers the base, and each segment gets a patch with the glyphs it needs in
-/// addition. A segment consists of either code points or feature tags, and segments for the
-/// optional features of the font are added automatically. Glyphs needed only by two segments
-/// together, such as ligatures, are loaded when both are. The fully expanded font is equivalent to
-/// the original one.
+// Encode a font as an initial font with the outlines of the base and a glyph-keyed patch for
+// each segment.
 pub fn encode(font: &[u8], options: &Options) -> Result<Encoding> {
     let (base, segments) = (&options.base, &options.segments);
     if segments
@@ -155,48 +119,7 @@ pub fn encode(font: &[u8], options: &Options) -> Result<Encoding> {
     })
 }
 
-impl Default for Options {
-    fn default() -> Self {
-        Self {
-            base: Default::default(),
-            segments: Default::default(),
-            template: template::Record::from_iter([
-                template::Operation::ID32,
-                template::Operation::Literal(".ifgk".into()),
-            ]),
-            pair_threshold: 1024,
-            quality: 11,
-        }
-    }
-}
-
 impl Closure {
-    // Return a segment for each feature of GSUB that is neither a default one nor among the feature
-    // tags of the base or of the segments.
-    fn feature_segments(&self, base: &Definition, segments: &[Definition]) -> Vec<Definition> {
-        let table = match self.gsub {
-            Some(ref table) => table,
-            _ => return vec![],
-        };
-        let mut feature_tags = self.feature_tags.clone();
-        for definition in std::iter::once(base).chain(segments) {
-            feature_tags.extend(definition.feature_tags.iter().copied());
-        }
-        table
-            .features()
-            .headers
-            .iter()
-            .map(|header| header.tag)
-            .filter(|tag| !feature_tags.contains(tag))
-            .collect::<BTreeSet<_>>()
-            .into_iter()
-            .map(|tag| Definition {
-                feature_tags: BTreeSet::from([tag]),
-                ..Default::default()
-            })
-            .collect()
-    }
-
     fn partition<'l>(
         &self,
         base: &Definition,
@@ -298,25 +221,6 @@ fn create_conjunctive_entry(children: &[usize]) -> Result<entry::Record> {
     Ok(entry)
 }
 
-fn create_entry(segment: &Definition) -> Result<entry::Record> {
-    let mut entry = entry::Record::default();
-    if !segment.feature_tags.is_empty() {
-        entry.flags.set_features();
-        entry.feature_tags = segment.feature_tags.iter().copied().collect();
-    }
-    if let Some(bias) = segment.code_points.first().copied() {
-        entry
-            .flags
-            .set_code_points(if bias <= u16::MAX as u32 { 2 } else { 3 })?;
-        entry.bias = bias;
-        entry.code_points = Some(bit_set::Record::from_values(
-            segment.code_points.iter().map(|value| value - bias),
-            4,
-        )?);
-    }
-    Ok(entry)
-}
-
 fn create_patch(
     sources: &[(Tag, Vec<Vec<u8>>)],
     glyph_ids: BTreeSet<GlyphID>,
@@ -339,30 +243,6 @@ fn create_patch(
         ..Default::default()
     };
     GlyphKeyed::from_patches(compatibility_id, &patches, quality)?.to_bytes()
-}
-
-fn derive_compatibility_id(font: &[u8], options: &Options) -> [u32; 4] {
-    // Two hashes with different prefixes give the 128 bits needed.
-    let mut values = [0; 2];
-    for (prefix, value) in values.iter_mut().enumerate() {
-        let mut hasher = DefaultHasher::new();
-        prefix.hash(&mut hasher);
-        font.hash(&mut hasher);
-        for definition in std::iter::once(&options.base).chain(&options.segments) {
-            definition.code_points.hash(&mut hasher);
-            definition.feature_tags.hash(&mut hasher);
-        }
-        options.template.to_bytes().ok().hash(&mut hasher);
-        options.pair_threshold.hash(&mut hasher);
-        options.quality.hash(&mut hasher);
-        *value = hasher.finish();
-    }
-    [
-        (values[0] >> 32) as u32,
-        values[0] as u32,
-        (values[1] >> 32) as u32,
-        values[1] as u32,
-    ]
 }
 
 fn is_feature(segment: &Definition) -> bool {
