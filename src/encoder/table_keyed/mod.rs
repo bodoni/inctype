@@ -1,5 +1,8 @@
 //! The encoder with table-keyed patches.
 
+#[cfg(test)]
+mod tests;
+
 use std::collections::BTreeSet;
 
 use truetype::u24;
@@ -146,16 +149,23 @@ pub(crate) fn create_map(
     Ok((entry::ID::Integer(index + 1), map))
 }
 
-// Create a patch turning one font into another, leaving out the tables that are the same.
+// Create a patch turning one font into another, leaving out the tables that are the same. The
+// font header is given whole when it changes and not as a difference, since the one at hand
+// cannot be relied on: it is altered when a font is compressed and decompressed on the way.
 pub(crate) fn create_patch(
     compatibility_id: [u32; 4],
     current: &Font,
     new: &Font,
     quality: u32,
 ) -> Result<Vec<u8>> {
+    let header = new.get(b"head");
     TableKeyed::from_tables(
         compatibility_id,
-        current.tables.iter().map(|(tag, data)| (*tag, &**data)),
+        current
+            .tables
+            .iter()
+            .map(|(tag, data)| (*tag, &**data))
+            .filter(|(tag, data)| tag != b"head" || header.is_none_or(|other| other == *data)),
         new.tables.iter().map(|(tag, data)| (*tag, &**data)),
         quality,
     )?
