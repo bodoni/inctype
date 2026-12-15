@@ -17,7 +17,7 @@ use truetype::Tag;
 use truetype::tables::glyph_data;
 use truetype::tables::{CharacterMapping, FontHeader, GlyphMapping, MaximumProfile};
 
-use crate::support::{Fixture, tables};
+use crate::support::{Fixture, feature_tags, tables};
 
 // The glyphs of a font as stored in the tables that glyph-keyed patches apply to.
 #[derive(Debug, Default, Eq, PartialEq)]
@@ -173,6 +173,31 @@ fn discretionary_ligatures() {
         ..Default::default()
     };
     assert_eq!(ok!(map.intersect(&definition)), [index]);
+}
+
+#[test]
+fn feature_tags_adding_nothing() {
+    let data = Fixture::SourceSerifPro.data();
+    for mode in [
+        Mode::TableKeyed(Default::default()),
+        Mode::Mixed(Default::default()),
+    ] {
+        let options = Options {
+            mode,
+            base: Definition::from_code_points(0x20..0x7f),
+            segments: vec![Definition::from_code_points(0xa0..0x100)],
+            ..Default::default()
+        };
+        let encoding = ok!(encode(&data, &options));
+        let needs = |tag: &[u8; 4]| {
+            let mut definition = options.base.clone();
+            definition.feature_tags.insert(Tag(*tag));
+            !ok!(select(&encoding.font, &definition)).is_empty()
+        };
+        // Old-style figures need other glyphs, and lining ones are those at hand.
+        assert!(needs(b"onum"));
+        assert!(!needs(b"lnum"));
+    }
 }
 
 #[test]
@@ -523,18 +548,13 @@ fn table_keyed() {
             let patch = ok!(encoding.patches.iter().find(|(other, _)| other == url));
             Ok(patch.1.clone())
         };
-        // Everything is the code points and the optional features changing glyphs.
+        // Everything is the code points and the features.
         let cmap: CharacterMapping = ok!(Cursor::new(table(&data, b"cmap")).take());
-        let map: Map = ok!(Cursor::new(table(&encoding.font, b"IFT ")).take());
         let everything = Definition {
             code_points: ok!(ok!(cmap.select()).mapping::<u32>())
                 .into_keys()
                 .collect(),
-            feature_tags: map
-                .entries
-                .iter()
-                .flat_map(|entry| entry.feature_tags.iter().copied())
-                .collect(),
+            feature_tags: feature_tags(&data),
             ..Default::default()
         };
         let mut definition = options.base.clone();

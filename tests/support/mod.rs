@@ -106,3 +106,24 @@ pub fn tables(data: &[u8]) -> Vec<(Tag, Vec<u8>)> {
         })
         .collect()
 }
+
+// Return the feature tags of the substitution table of a font.
+#[allow(dead_code)]
+pub fn feature_tags(data: &[u8]) -> std::collections::BTreeSet<Tag> {
+    use opentype::tables::GlyphSubstitution;
+    use truetype::tape::Read;
+
+    tables(data)
+        .into_iter()
+        .find(|(tag, _)| tag == b"GSUB")
+        .map(|(_, data)| {
+            let table: GlyphSubstitution = ok!(std::io::Cursor::new(data).take());
+            table
+                .features()
+                .headers
+                .iter()
+                .map(|header| header.tag)
+                .collect()
+        })
+        .unwrap_or_default()
+}

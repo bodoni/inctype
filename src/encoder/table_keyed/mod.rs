@@ -172,10 +172,10 @@ pub(crate) fn create_patch(
     .to_bytes()
 }
 
-// Return the states short of the original font, which cover the base extended with the segments
-// a given number at a time. Each state needs the next one for any code point and any optional
-// feature changing glyphs that it does not cover. The states stop where nothing is needed, and
-// the segments that add nothing are skipped.
+// Return the states short of the original font, which cover the base extended with the segments a
+// given number at a time. Each state needs the next one for any code point that it does not cover
+// and any optional feature that would add glyphs to it. The states stop where nothing is needed,
+// and the segments that add nothing are skipped.
 pub(crate) fn plan(
     font: &Font,
     options: &super::Options,
@@ -205,11 +205,16 @@ pub(crate) fn plan(
             .copied()
             .filter(|code_point| !definition.code_points.contains(code_point))
             .collect::<BTreeSet<_>>();
-        let feature_tags = closure
-            .feature_segments(&definition, &[])
-            .into_iter()
-            .flat_map(|segment| segment.feature_tags)
-            .collect::<BTreeSet<_>>();
+        // A feature that adds no glyphs works as it is, since its rules are kept whole.
+        let glyph_ids = closure.glyphs(&definition)?;
+        let mut feature_tags = BTreeSet::new();
+        for segment in closure.feature_segments(&definition, &[]) {
+            let mut other = definition.clone();
+            other.extend(&segment);
+            if closure.glyphs(&other)? != glyph_ids {
+                feature_tags.extend(segment.feature_tags);
+            }
+        }
         if code_points.is_empty() && feature_tags.is_empty() {
             break;
         }

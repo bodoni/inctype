@@ -20,7 +20,7 @@ use truetype::tables::glyph_data;
 use truetype::tables::{CharacterMapping, FontHeader, GlyphMapping, MaximumProfile};
 
 use crate::client::applier::{compare, run, write};
-use crate::support::{Fixture, select, select_code_points, select_subset, tables};
+use crate::support::{Fixture, feature_tags, select, select_code_points, select_subset, tables};
 
 #[derive(Debug, Default, Eq, PartialEq)]
 struct Glyphs {
@@ -237,17 +237,12 @@ fn mixed() {
 
             // Everything takes all the patches, which gives the tables and the outlines of the
             // original font.
-            let map: Map = ok!(Cursor::new(table(&encoding.font, b"IFT ")).take());
             let cmap: CharacterMapping = ok!(Cursor::new(table(&data, b"cmap")).take());
             let definition = Definition {
                 code_points: ok!(ok!(cmap.select()).mapping::<u32>())
                     .into_keys()
                     .collect(),
-                feature_tags: map
-                    .entries
-                    .iter()
-                    .flat_map(|entry| entry.feature_tags.iter().copied())
-                    .collect(),
+                feature_tags: feature_tags(&data),
                 ..Default::default()
             };
             let (steps, font) = run(&encoding.font, &definition, &patches);
@@ -412,7 +407,7 @@ fn table_keyed() {
         // that does not, such as kerning, takes nothing.
         let other = ok!(OtherPatchMap::new(&ok!(FontRef::new(&encoding.font))));
         let map: Map = ok!(Cursor::new(table(&encoding.font, b"IFT ")).take());
-        let feature_tags = map
+        let listed = map
             .entries
             .iter()
             .flat_map(|entry| entry.feature_tags.iter().copied())
@@ -422,13 +417,13 @@ fn table_keyed() {
             code_points: ok!(ok!(cmap.select()).mapping::<u32>())
                 .into_keys()
                 .collect(),
-            feature_tags: feature_tags.iter().copied().collect(),
+            feature_tags: feature_tags(&data),
             ..Default::default()
         };
         let (steps, font) = run(&encoding.font, &definition, &patches);
         assert_eq!(steps.concat(), urls);
         compare(&font, &data);
-        if let Some(feature_tag) = feature_tags.first() {
+        if let Some(feature_tag) = listed.first() {
             let definition = Definition {
                 code_points: options.base.code_points.clone(),
                 feature_tags: [*feature_tag].into(),
