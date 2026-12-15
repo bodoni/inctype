@@ -5,7 +5,7 @@ use incremental_font_transfer::patch_group::{PatchGroup, UrlStatus};
 use incremental_font_transfer::patchmap::{
     FeatureSet, PatchUrl, SubsetDefinition as OtherDefinition,
 };
-use inctype::encoder::Options;
+use inctype::encoder::{Mode, Options};
 use inctype::patch::map::entry;
 use inctype::patch::{Format, Map, TableKeyed};
 use inctype::template::Operation;
@@ -103,6 +103,7 @@ fn mixed() {
     );
     let both = [&*first, &*second].concat();
     let options = Options {
+        mode: Mode::GlyphKeyed(Default::default()),
         base: Definition::from_code_points([0x20]),
         segments: vec![
             Definition::from_code_points(first.iter().copied()),

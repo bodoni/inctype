@@ -29,19 +29,14 @@ pub struct Encoding {
 #[derive(Clone, Debug, Hash)]
 pub enum Mode {
     /// The initial font has all the tables whole except for the outlines, which come by
-    /// glyph-keyed patches, one for each segment. The patches are independent of each other.
-    /// It is the default.
+    /// glyph-keyed patches independent of each other, one for each segment.
     GlyphKeyed(glyph_keyed::Options),
     /// The initial font is a subset for the base with the glyphs renumbered, and table-keyed
-    /// patches turn it into the subsets for the base extended with the segments in their
-    /// order and finally into the original font. Each patch applies only to the font that the
-    /// previous one gives, and hence a segment comes with those before it.
+    /// patches extend it with the segments in their order and finally give the original font.
     TableKeyed(table_keyed::Options),
-    /// The two are combined. The initial font is a subset for the base with the glyphs keeping
-    /// their identifiers. A table-keyed patch brings all the tables except for the outlines,
-    /// or several do so with the segments in their order, and the outlines come by glyph-keyed
-    /// patches, one for each segment, which are independent of each other and of the
-    /// table-keyed ones.
+    /// The initial font is a subset for the base with the glyphs keeping their identifiers.
+    /// The outlines come by glyph-keyed patches and the other tables by table-keyed ones. It
+    /// is the default.
     Mixed(mixed::Options),
 }
 
@@ -50,7 +45,7 @@ pub enum Mode {
 /// The options that are specific to a way of encoding are given along with it.
 #[derive(Clone, Debug)]
 pub struct Options {
-    /// The way of encoding, which defaults to glyph-keyed patches.
+    /// The way of encoding, which defaults to both glyph-keyed and table-keyed patches.
     pub mode: Mode,
     /// The subset definition covered by the initial font, which defaults to an empty one.
     pub base: Definition,
@@ -66,24 +61,10 @@ pub struct Options {
 
 /// Encode a font.
 ///
-/// With glyph-keyed patches, which is the default, the initial font covers the base in terms of
-/// outlines, and each segment gets a patch with the glyphs it needs in
-/// addition. A segment consists of either code points or feature tags, and segments for the
-/// optional features of the font are added automatically. Glyphs needed only by two segments
-/// together, such as ligatures, are loaded when both are. The fully expanded font is equivalent to
-/// the original one.
-///
-/// With table-keyed patches, the initial font is what [`subset`][crate::subset] gives for the
-/// base with the glyphs renumbered, and it is subject to the same restrictions, as are the
-/// fonts that the patches give for the base extended with the segments one after another. The
-/// next patch is selected by any code point of the font and any optional feature of `GSUB`
-/// that are not covered yet. The last patch gives the tables of the original font and no patch
-/// map. The segments that add nothing are skipped.
-///
-/// With both, the outlines are handled as with glyph-keyed patches and the other tables as
-/// with table-keyed patches, except that the glyphs keep their identifiers. The glyph-keyed
-/// patches are listed by `IFTX` and the table-keyed ones by `IFT`, with identifiers following
-/// those of the former. The fully expanded font is equivalent to the original one.
+/// The initial font covers the base, and the patches bring the segments. Segments for the
+/// optional features of the font are added to the glyph-keyed patches automatically. Whatever
+/// goes through [`subset`][crate::subset] is subject to its restrictions. The fully expanded
+/// font is equivalent to the original one.
 pub fn encode(font: &[u8], options: &Options) -> Result<Encoding> {
     match options.mode {
         Mode::GlyphKeyed(ref specific) => glyph_keyed::encode(font, options, specific),
@@ -95,7 +76,7 @@ pub fn encode(font: &[u8], options: &Options) -> Result<Encoding> {
 impl Default for Mode {
     #[inline]
     fn default() -> Self {
-        Self::GlyphKeyed(Default::default())
+        Self::Mixed(Default::default())
     }
 }
 

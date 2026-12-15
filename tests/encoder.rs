@@ -230,7 +230,7 @@ fn pairs() {
 
     // The ligature is placed into the patch of one of the segments.
     let options = Options {
-        mode: Default::default(),
+        mode: Mode::GlyphKeyed(Default::default()),
         ..options
     };
     let encoding = ok!(encode(&data, &options));
@@ -499,6 +499,7 @@ fn segment(data: &[u8], size: usize) -> Options {
         .collect::<Vec<_>>();
     let (base, rest) = code_points.split_at(size.min(code_points.len()));
     Options {
+        mode: Mode::GlyphKeyed(Default::default()),
         base: Definition::from_code_points(base.iter().copied()),
         segments: rest
             .chunks(size)

@@ -489,6 +489,7 @@ fn segment(data: &[u8], size: usize) -> Options {
         .collect::<Vec<_>>();
     let (base, rest) = code_points.split_at(size.min(code_points.len()));
     Options {
+        mode: Mode::GlyphKeyed(Default::default()),
         base: Definition::from_code_points(base.iter().copied()),
         segments: rest
             .chunks(size)
