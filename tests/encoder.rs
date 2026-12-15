@@ -1,7 +1,6 @@
 #[macro_use]
 mod support;
 
-use std::collections::BTreeSet;
 use std::io::Cursor;
 
 use inctype::definition::Definition;
@@ -10,22 +9,10 @@ use inctype::patch::{GlyphKeyed, Map};
 use inctype::tape::Read;
 use inctype::template::Operation;
 use inctype::{Encoding, Template, apply, encode, extend, select, subset};
-use opentype::Font;
-use opentype::postscript::compact1::FontSet;
-use opentype::tables::GlyphVariations;
 use truetype::Tag;
-use truetype::tables::glyph_data;
-use truetype::tables::{CharacterMapping, FontHeader, GlyphMapping, MaximumProfile};
+use truetype::tables::CharacterMapping;
 
-use crate::support::{Fixture, feature_tags, tables};
-
-// The glyphs of a font as stored in the tables that glyph-keyed patches apply to.
-#[derive(Debug, Default, Eq, PartialEq)]
-struct Glyphs {
-    glyf: Vec<Vec<u8>>,
-    gvar: Vec<Vec<u8>>,
-    cff: Option<Vec<Vec<u8>>>,
-}
+use crate::support::{Fixture, Glyphs, feature_tags, get, segment, table, tables};
 
 #[test]
 fn automatic_segments() {
@@ -497,30 +484,6 @@ fn segments() {
     }
 }
 
-impl Glyphs {
-    fn read(data: &[u8]) -> Self {
-        let mut glyphs = Self::default();
-        let head: FontHeader = ok!(Cursor::new(table(data, b"head")).take());
-        let maxp: MaximumProfile = ok!(Cursor::new(table(data, b"maxp")).take());
-        if let Some(loca) = get(data, b"loca") {
-            let loca: GlyphMapping = ok!(Cursor::new(loca).take_given((&head, &maxp)));
-            glyphs.glyf = ok!(glyph_data::split(table(data, b"glyf"), &loca))
-                .into_iter()
-                .map(<[u8]>::to_vec)
-                .collect();
-        }
-        if let Some(gvar) = get(data, b"gvar") {
-            let gvar: GlyphVariations = ok!(Cursor::new(gvar).take());
-            glyphs.gvar = gvar.data;
-        }
-        if let Some(cff) = get(data, b"CFF ") {
-            let set: FontSet = ok!(Cursor::new(cff).take());
-            glyphs.cff = Some(set.character_strings[0].data.clone());
-        }
-        glyphs
-    }
-}
-
 #[test]
 fn table_keyed() {
     for fixture in [
@@ -632,15 +595,6 @@ fn table_keyed() {
     assert!(encoding.font == data);
 }
 
-fn get<'l>(data: &'l [u8], tag: &[u8; 4]) -> Option<&'l [u8]> {
-    let font = ok!(Font::read(&mut Cursor::new(data)));
-    font.offsets
-        .records
-        .iter()
-        .find(|record| record.tag == Tag(*tag))
-        .map(|record| &data[record.offset as usize..(record.offset + record.size) as usize])
-}
-
 // Sort tables and reset the checksum of the whole font, which depends on how the font is
 // written.
 fn normalize(mut tables: Vec<(Tag, Vec<u8>)>) -> Vec<(Tag, Vec<u8>)> {
@@ -651,30 +605,4 @@ fn normalize(mut tables: Vec<(Tag, Vec<u8>)>) -> Vec<(Tag, Vec<u8>)> {
         }
     }
     tables
-}
-
-// Return options with the code points of a font split into a base and segments of a given size.
-fn segment(data: &[u8], size: usize) -> Options {
-    let cmap: CharacterMapping = ok!(Cursor::new(table(data, b"cmap")).take());
-    let code_points = ok!(ok!(cmap.select()).mapping::<u32>())
-        .into_keys()
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect::<Vec<_>>();
-    let (base, rest) = code_points.split_at(size.min(code_points.len()));
-    Options {
-        mode: Mode::GlyphKeyed(Default::default()),
-        base: Definition::from_code_points(base.iter().copied()),
-        // The states are compared with subsets for exactly what is asked for.
-        required: Default::default(),
-        segments: rest
-            .chunks(size)
-            .map(|chunk| Definition::from_code_points(chunk.iter().copied()))
-            .collect(),
-        ..Default::default()
-    }
-}
-
-fn table<'l>(data: &'l [u8], tag: &[u8; 4]) -> &'l [u8] {
-    ok!(get(data, tag))
 }
