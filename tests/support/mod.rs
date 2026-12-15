@@ -93,3 +93,16 @@ pub fn select_subset(table: &OtherPatchMap, definition: &Definition) -> Vec<Stri
         .into_iter()
         .collect()
 }
+
+// Return the tables of a font in the order of appearance.
+pub fn tables(data: &[u8]) -> Vec<(Tag, Vec<u8>)> {
+    let font = ok!(opentype::Font::read(&mut Cursor::new(data)));
+    font.offsets
+        .records
+        .iter()
+        .map(|record| {
+            let range = record.offset as usize..(record.offset + record.size) as usize;
+            (record.tag, data[range].to_vec())
+        })
+        .collect()
+}

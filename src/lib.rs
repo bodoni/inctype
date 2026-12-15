@@ -55,10 +55,8 @@
 //!
 //! ## Limitations
 //!
-//! - Only glyph-keyed patches are produced, covering `glyf` with `loca`, `gvar`,
-//!   and `CFF`. There is support for neither `CFF2` nor table-keyed patches, and
-//!   hence all other tables are kept whole in the initial font, and segments with
-//!   design-space segments are not supported; the encoder fails on them.
+//! - There is no support for `CFF2`.
+//! - There is no support for design-space segments.
 
 #[macro_use(choices, flags, raise, table)]
 extern crate bytewise;
@@ -76,7 +74,7 @@ mod font;
 
 pub use bytewise::{Error, Result, tape, value, walue};
 
-pub use applier::apply;
+pub use applier::{apply, extend, select};
 pub use bit_set::Record as BitSet;
 pub use definition::Definition;
 pub use encoder::{Encoding, encode};

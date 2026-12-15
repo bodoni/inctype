@@ -55,10 +55,8 @@ assert!(subset.len() < font.len() / 2);
 
 ## Limitations
 
-- Only glyph-keyed patches are produced, covering `glyf` with `loca`, `gvar`,
-  and `CFF`. There is support for neither `CFF2` nor table-keyed patches, and
-  hence all other tables are kept whole in the initial font, and segments with
-  design-space segments are not supported; the encoder fails on them.
+- There is no support for `CFF2`.
+- There is no support for design-space segments.
 
 ## Contribution
 
