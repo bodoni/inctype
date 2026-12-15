@@ -130,6 +130,130 @@ fn features() {
 }
 
 #[test]
+fn mixed() {
+    for fixture in [
+        Fixture::CrimsonText,
+        Fixture::Gingham,
+        Fixture::HindMysuru,
+        Fixture::KalniaGlaze,
+        Fixture::SourceSerifPro,
+    ] {
+        let data = fixture.data();
+        let mut options = Options {
+            mode: Mode::Mixed,
+            template: Template::from_iter([Operation::Literal("foo/".into()), Operation::ID32]),
+            quality: 5,
+            ..segment(&data, 20)
+        };
+        options.segments.truncate(3);
+        let encoding = ok!(encode(&data, &options));
+        let patches = encoding.patches.iter().cloned().collect::<HashMap<_, _>>();
+        assert_eq!(patches.len(), encoding.patches.len());
+        // The table-keyed patches follow the glyph-keyed ones.
+        let (glyphs, others): (Vec<_>, Vec<_>) = encoding
+            .patches
+            .iter()
+            .partition(|(_, data)| data.starts_with(b"ifgk"));
+        assert!(others.iter().all(|(_, data)| data.starts_with(b"iftk")));
+        assert!(!glyphs.is_empty() && !others.is_empty());
+        let others = others
+            .into_iter()
+            .map(|(url, _)| url.clone())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            encoding.patches[glyphs.len()..]
+                .iter()
+                .map(|(url, _)| url.clone())
+                .collect::<Vec<_>>(),
+            others,
+        );
+        let fixed = |tag: &Tag| {
+            [
+                b"CFF ", b"IFT ", b"IFTX", b"glyf", b"gvar", b"head", b"loca",
+            ]
+            .iter()
+            .any(|other| tag == *other)
+        };
+        let rest = |data: &[u8]| {
+            let mut tables = tables(data);
+            tables.retain(|(tag, _)| !fixed(tag));
+            tables.sort();
+            tables
+        };
+
+        // The client and the applier need nothing for the base.
+        let (steps, font) = run(&encoding.font, &options.base, &patches);
+        assert!(steps.is_empty());
+        compare(&font, &encoding.font);
+
+        // A code point of a segment takes the table-keyed patches up to the one of the segment,
+        // one at a time, and then the glyph-keyed patches for the code point at once, which
+        // gives the tables of the subset for the base and the segments so far, with the glyphs
+        // keeping their identifiers, and the outlines of the code point.
+        let mut definition = options.base.clone();
+        for (index, segment) in options.segments.iter().enumerate() {
+            definition.extend(segment);
+            let code_point = ok!(segment.code_points.first().copied());
+            let (steps, font) = run(
+                &encoding.font,
+                &Definition::from_code_points([code_point]),
+                &patches,
+            );
+            let count = (index + 1).min(others.len());
+            assert_eq!(steps[..count].concat(), others[..count]);
+            assert!(steps[..count].iter().all(|step| step.len() == 1));
+            assert!(steps.len() <= count + 1);
+            for url in steps[count..].iter().flatten() {
+                assert!(patches[url].starts_with(b"ifgk"));
+            }
+            let expected = if count == others.len() {
+                data.clone()
+            } else {
+                ok!(subset(
+                    &data,
+                    &definition,
+                    &inctype::subsetter::Options { renumber: false },
+                ))
+            };
+            assert!(rest(&font) == rest(&expected));
+            let glyph_id = glyph_id(&data, code_point);
+            let (one, other) = (Glyphs::read(&font), Glyphs::read(&data));
+            if !other.glyf.is_empty() {
+                assert_eq!(one.glyf[glyph_id], other.glyf[glyph_id]);
+            }
+            if let (Some(one), Some(other)) = (one.cff, other.cff) {
+                assert_eq!(one[glyph_id], other[glyph_id]);
+            }
+        }
+
+        // Everything takes all the patches, which gives the tables and the outlines of the
+        // original font.
+        let map: Map = ok!(Cursor::new(table(&encoding.font, b"IFT ")).take());
+        let cmap: CharacterMapping = ok!(Cursor::new(table(&data, b"cmap")).take());
+        let definition = Definition {
+            code_points: ok!(ok!(cmap.select()).mapping::<u32>())
+                .into_keys()
+                .collect(),
+            feature_tags: map
+                .entries
+                .iter()
+                .flat_map(|entry| entry.feature_tags.iter().copied())
+                .collect(),
+            ..Default::default()
+        };
+        let (steps, font) = run(&encoding.font, &definition, &patches);
+        assert_eq!(steps[..others.len()].concat(), others);
+        assert_eq!(
+            steps.concat().into_iter().collect::<BTreeSet<_>>(),
+            patches.keys().cloned().collect::<BTreeSet<_>>(),
+        );
+        assert!(rest(&font) == rest(&data));
+        assert_eq!(Glyphs::read(&font), Glyphs::read(&data));
+        assert!(ok!(inctype::select(&font, &definition)).is_empty());
+    }
+}
+
+#[test]
 fn pairs() {
     let data = Fixture::SourceSerifPro.data();
     let options = Options {
@@ -328,6 +452,12 @@ impl Glyphs {
         }
         glyphs
     }
+}
+
+// Return the glyph of a code point.
+fn glyph_id(data: &[u8], code_point: u32) -> usize {
+    let cmap: CharacterMapping = ok!(Cursor::new(table(data, b"cmap")).take());
+    ok!(ok!(cmap.select()).mapping::<u32>())[&code_point] as usize
 }
 
 fn get<'l>(data: &'l [u8], tag: &[u8; 4]) -> Option<&'l [u8]> {

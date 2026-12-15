@@ -3,6 +3,7 @@
 //! [1]: https://www.w3.org/TR/IFT/#encoding
 
 mod glyph_keyed;
+mod mixed;
 mod table_keyed;
 
 use std::collections::BTreeSet;
@@ -36,6 +37,12 @@ pub enum Mode {
     /// another in their order and finally into the original font. Each patch applies only to
     /// the font that the previous one gives, and hence a segment comes with those before it.
     TableKeyed,
+    /// The two are combined. The initial font is a subset for the base with the glyphs keeping
+    /// their identifiers. Table-keyed patches extend all the tables except for the outlines
+    /// with the segments one after another in their order, and the outlines come by
+    /// glyph-keyed patches, one for each segment, which are independent of each other and of
+    /// the table-keyed ones.
+    Mixed,
 }
 
 /// Options of the encoder.
@@ -74,10 +81,16 @@ pub struct Options {
 /// next patch is selected by any code point of the font and any optional feature of `GSUB`
 /// that are not covered yet. The last patch gives the tables of the original font and no patch
 /// map. The segments that add nothing are skipped.
+///
+/// With both, the outlines are handled as with glyph-keyed patches and the other tables as
+/// with table-keyed patches, except that the glyphs keep their identifiers. The glyph-keyed
+/// patches are listed by `IFTX` and the table-keyed ones by `IFT`, with identifiers following
+/// those of the former. The fully expanded font is equivalent to the original one.
 pub fn encode(font: &[u8], options: &Options) -> Result<Encoding> {
     match options.mode {
         Mode::GlyphKeyed => glyph_keyed::encode(font, options),
         Mode::TableKeyed => table_keyed::encode(font, options),
+        Mode::Mixed => mixed::encode(font, options),
     }
 }
 

@@ -13,17 +13,142 @@ use crate::patch::{Format, Map, TableKeyed};
 use crate::value::Write;
 use crate::{Result, value};
 
+// A state of the font short of the original one, given by what it covers and by the code points
+// and the optional features changing glyphs that it does not, for which the next state is
+// needed.
+pub struct State {
+    pub definition: Definition,
+    pub code_points: BTreeSet<u32>,
+    pub feature_tags: BTreeSet<truetype::Tag>,
+}
+
 // Encode a font as a chain of states, each reached from the previous one by a table-keyed
 // patch with full invalidation. The states are the subsets for the base extended with the
 // segments one after another, followed by the original font.
 pub fn encode(data: &[u8], options: &Options) -> Result<Encoding> {
     let font = Font::read(data)?;
-    let closure = Closure::read(&font)?;
-    // Each state needs the next one for any code point and any optional feature changing glyphs
-    // that it does not cover. The states stop where nothing is needed, and the segments that add
-    // nothing are skipped.
+    let states = plan(&font, options)?;
+    // There is nothing to load when the base covers the font.
+    if states.is_empty() {
+        return Ok(Encoding {
+            font: data.to_vec(),
+            patches: vec![],
+        });
+    }
+
+    let template = options.template.to_bytes()?;
+    let compatibility_id = derive_compatibility_id(data, options);
+    let mut fonts = Vec::with_capacity(states.len() + 1);
+    let mut ids = Vec::with_capacity(states.len());
+    for (index, state) in states.iter().enumerate() {
+        let (id, map) = create_map(
+            state,
+            index,
+            compatibility_id,
+            Format::TableKeyedFull,
+            &template,
+        )?;
+        let subset = crate::subsetter::subset(
+            data,
+            &state.definition,
+            &crate::subsetter::Options { renumber: true },
+        )?;
+        let mut state = Font::read(&subset)?;
+        state.set(b"IFT ", value::Write::to_bytes(&map)?);
+        fonts.push(state);
+        ids.push((id, map.compatibility_id));
+    }
+    let initial = fonts[0].write()?;
+    fonts.push(font);
+    let mut patches = Vec::with_capacity(ids.len());
+    for ((id, compatibility_id), pair) in ids.into_iter().zip(fonts.windows(2)) {
+        patches.push((
+            options.template.expand(&id),
+            create_patch(compatibility_id, &pair[0], &pair[1], options.quality)?,
+        ));
+    }
+    Ok(Encoding {
+        font: initial,
+        patches,
+    })
+}
+
+// Create the patch map of a state given the index of its patch among all the patches, an
+// identifier to derive the one of the state from, and the format of the patch, and return it
+// with the identifier of the patch.
+pub fn create_map(
+    state: &State,
+    index: usize,
+    mut compatibility_id: [u32; 4],
+    format: Format,
+    template: &[u8],
+) -> Result<(entry::ID, Map)> {
+    let index = match u32::try_from(index) {
+        Ok(index) if index < 1 << 22 => index,
+        _ => raise!("found too many segments"),
+    };
+    // An entry with both code points and feature tags would require both, and hence there is
+    // one entry for each, the second one repeating the identifier.
+    let mut entries = vec![];
+    if !state.code_points.is_empty() {
+        entries.push(create_entry(&Definition {
+            code_points: state.code_points.clone(),
+            ..Default::default()
+        })?);
+    }
+    if !state.feature_tags.is_empty() {
+        entries.push(create_entry(&Definition {
+            feature_tags: state.feature_tags.clone(),
+            ..Default::default()
+        })?);
+    }
+    // The patch has an identifier of its own, which is given to the first entry relative to
+    // the one it would have otherwise. The delta is doubled, with the lowest bit telling if
+    // another one follows.
+    for (entry, delta) in entries.iter_mut().zip([2 * index as i32, -2]) {
+        if delta != 0 {
+            entry.flags.set_ids();
+            entry.id_deltas = vec![u24(0xffffff & delta as u32)];
+        }
+    }
+    // The specification prescribes a new identifier for each state.
+    compatibility_id[3] = compatibility_id[3].wrapping_add(index);
+    let map = Map {
+        format: 2,
+        reserved: u24(0),
+        compatibility_id,
+        patch_format: format,
+        template: template.to_vec(),
+        entries,
+        ..Default::default()
+    };
+    Ok((entry::ID::Integer(index + 1), map))
+}
+
+// Create a patch turning one font into another, leaving out the tables that are the same.
+pub fn create_patch(
+    compatibility_id: [u32; 4],
+    current: &Font,
+    new: &Font,
+    quality: u32,
+) -> Result<Vec<u8>> {
+    TableKeyed::from_tables(
+        compatibility_id,
+        current.tables.iter().map(|(tag, data)| (*tag, &**data)),
+        new.tables.iter().map(|(tag, data)| (*tag, &**data)),
+        quality,
+    )?
+    .to_bytes()
+}
+
+// Return the states short of the original font, which cover the base extended with the segments
+// one after another. Each state needs the next one for any code point and any optional feature
+// changing glyphs that it does not cover. The states stop where nothing is needed, and the
+// segments that add nothing are skipped.
+pub fn plan(font: &Font, options: &Options) -> Result<Vec<State>> {
+    let closure = Closure::read(font)?;
     let mut definition = options.base.clone();
-    let mut states = vec![];
+    let mut states: Vec<State> = vec![];
     for segment in std::iter::once(None).chain(options.segments.iter().map(Some)) {
         if let Some(segment) = segment {
             if !segment.design_space_segments.is_empty() {
@@ -45,92 +170,16 @@ pub fn encode(data: &[u8], options: &Options) -> Result<Encoding> {
         if code_points.is_empty() && feature_tags.is_empty() {
             break;
         }
-        if states
-            .last()
-            .is_some_and(|(_, other)| *other == (code_points.clone(), feature_tags.clone()))
-        {
+        if states.last().is_some_and(|state| {
+            state.code_points == code_points && state.feature_tags == feature_tags
+        }) {
             continue;
         }
-        states.push((definition.clone(), (code_points, feature_tags)));
-    }
-    drop(closure);
-    // There is nothing to load when the base covers the font.
-    if states.is_empty() {
-        return Ok(Encoding {
-            font: data.to_vec(),
-            patches: vec![],
+        states.push(State {
+            definition: definition.clone(),
+            code_points,
+            feature_tags,
         });
     }
-
-    let template = options.template.to_bytes()?;
-    let compatibility_id = derive_compatibility_id(data, options);
-    let mut fonts = Vec::with_capacity(states.len() + 1);
-    let mut ids = Vec::with_capacity(states.len());
-    for (index, (definition, (code_points, feature_tags))) in states.into_iter().enumerate() {
-        // The patch has an identifier of its own, which is given to the first entry relative
-        // to the one it would have otherwise. An entry with both code points and feature tags
-        // would require both, and hence there is one entry for each, the second one repeating
-        // the identifier. The delta is doubled, with the lowest bit telling if another one
-        // follows.
-        let index = match u32::try_from(index) {
-            Ok(index) if index < 1 << 22 => index,
-            _ => raise!("found too many segments"),
-        };
-        let mut entries = vec![];
-        if !code_points.is_empty() {
-            entries.push(create_entry(&Definition {
-                code_points,
-                ..Default::default()
-            })?);
-        }
-        if !feature_tags.is_empty() {
-            entries.push(create_entry(&Definition {
-                feature_tags,
-                ..Default::default()
-            })?);
-        }
-        for (entry, delta) in entries.iter_mut().zip([2 * index as i32, -2]) {
-            if delta != 0 {
-                entry.flags.set_ids();
-                entry.id_deltas = vec![u24(0xffffff & delta as u32)];
-            }
-        }
-        // The specification prescribes a new identifier for each state.
-        let mut compatibility_id = compatibility_id;
-        compatibility_id[3] = compatibility_id[3].wrapping_add(index);
-        let map = Map {
-            format: 2,
-            reserved: u24(0),
-            compatibility_id,
-            patch_format: Format::TableKeyedFull,
-            template: template.clone(),
-            entries,
-            ..Default::default()
-        };
-        let subset = crate::subsetter::subset(
-            data,
-            &definition,
-            &crate::subsetter::Options { renumber: true },
-        )?;
-        let mut state = Font::read(&subset)?;
-        state.set(b"IFT ", value::Write::to_bytes(&map)?);
-        fonts.push(state);
-        ids.push((entry::ID::Integer(index + 1), compatibility_id));
-    }
-    let initial = fonts[0].write()?;
-    fonts.push(font);
-    let mut patches = Vec::with_capacity(ids.len());
-    for ((id, compatibility_id), pair) in ids.into_iter().zip(fonts.windows(2)) {
-        let patch = TableKeyed::from_tables(
-            compatibility_id,
-            pair[0].tables.iter().map(|(tag, data)| (*tag, &**data)),
-            pair[1].tables.iter().map(|(tag, data)| (*tag, &**data)),
-            options.quality,
-        )?;
-        patches.push((options.template.expand(&id), patch.to_bytes()?));
-    }
-    Ok(Encoding {
-        font: initial,
-        patches,
-    })
+    Ok(states)
 }
