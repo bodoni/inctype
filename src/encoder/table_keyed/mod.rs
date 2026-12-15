@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use truetype::u24;
 
-use super::{Encoding, Options, create_entry, derive_compatibility_id};
+use super::{Encoding, create_entry, derive_compatibility_id};
 use crate::closure::Closure;
 use crate::definition::Definition;
 use crate::font::Font;
@@ -13,21 +13,42 @@ use crate::patch::{Format, Map, TableKeyed};
 use crate::value::Write;
 use crate::{Result, value};
 
+/// Options of the encoder that are specific to table-keyed patches.
+#[derive(Clone, Debug, Hash)]
+pub struct Options {
+    /// The number of segments that each patch adds, which defaults to one. A larger number
+    /// gives larger patches and fewer of them to fetch one after another.
+    pub segments_per_patch: usize,
+}
+
 // A state of the font short of the original one, given by what it covers and by the code points
 // and the optional features changing glyphs that it does not, for which the next state is
 // needed.
-pub struct State {
+pub(crate) struct State {
     pub definition: Definition,
     pub code_points: BTreeSet<u32>,
     pub feature_tags: BTreeSet<truetype::Tag>,
 }
 
+impl Default for Options {
+    #[inline]
+    fn default() -> Self {
+        Self {
+            segments_per_patch: 1,
+        }
+    }
+}
+
 // Encode a font as a chain of states, each reached from the previous one by a table-keyed
 // patch with full invalidation. The states are the subsets for the base extended with the
 // segments one after another, followed by the original font.
-pub fn encode(data: &[u8], options: &Options) -> Result<Encoding> {
+pub(crate) fn encode(
+    data: &[u8],
+    options: &super::Options,
+    specific: &Options,
+) -> Result<Encoding> {
     let font = Font::read(data)?;
-    let states = plan(&font, options)?;
+    let states = plan(&font, options, specific.segments_per_patch)?;
     // There is nothing to load when the base covers the font.
     if states.is_empty() {
         return Ok(Encoding {
@@ -76,7 +97,7 @@ pub fn encode(data: &[u8], options: &Options) -> Result<Encoding> {
 // Create the patch map of a state given the index of its patch among all the patches, an
 // identifier to derive the one of the state from, and the format of the patch, and return it
 // with the identifier of the patch.
-pub fn create_map(
+pub(crate) fn create_map(
     state: &State,
     index: usize,
     mut compatibility_id: [u32; 4],
@@ -126,7 +147,7 @@ pub fn create_map(
 }
 
 // Create a patch turning one font into another, leaving out the tables that are the same.
-pub fn create_patch(
+pub(crate) fn create_patch(
     compatibility_id: [u32; 4],
     current: &Font,
     new: &Font,
@@ -142,19 +163,31 @@ pub fn create_patch(
 }
 
 // Return the states short of the original font, which cover the base extended with the segments
-// one after another. Each state needs the next one for any code point and any optional feature
+// a given number at a time. Each state needs the next one for any code point and any optional feature
 // changing glyphs that it does not cover. The states stop where nothing is needed, and the
 // segments that add nothing are skipped.
-pub fn plan(font: &Font, options: &Options) -> Result<Vec<State>> {
+pub(crate) fn plan(
+    font: &Font,
+    options: &super::Options,
+    segments_per_patch: usize,
+) -> Result<Vec<State>> {
+    if segments_per_patch == 0 {
+        raise!("found a patch without segments to add");
+    }
     let closure = Closure::read(font)?;
     let mut definition = options.base.clone();
     let mut states: Vec<State> = vec![];
-    for segment in std::iter::once(None).chain(options.segments.iter().map(Some)) {
+    let segments = std::iter::once(None).chain(options.segments.iter().map(Some));
+    for (index, segment) in segments.enumerate() {
         if let Some(segment) = segment {
             if !segment.design_space_segments.is_empty() {
                 raise!("found a segment with design-space segments, which is not supported yet");
             }
             definition.extend(segment);
+        }
+        // A state follows each given number of segments.
+        if index % segments_per_patch != 0 {
+            continue;
         }
         let code_points = closure
             .mapping

@@ -2,9 +2,9 @@
 //!
 //! [1]: https://www.w3.org/TR/IFT/#encoding
 
-mod glyph_keyed;
-mod mixed;
-mod table_keyed;
+pub mod glyph_keyed;
+pub mod mixed;
+pub mod table_keyed;
 
 use std::collections::BTreeSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -25,27 +25,29 @@ pub struct Encoding {
     pub patches: Vec<(String, Vec<u8>)>,
 }
 
-/// A way of encoding.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+/// A way of encoding with its options.
+#[derive(Clone, Debug, Hash)]
 pub enum Mode {
     /// The initial font has all the tables whole except for the outlines, which come by
     /// glyph-keyed patches, one for each segment. The patches are independent of each other.
-    #[default]
-    GlyphKeyed,
+    /// It is the default.
+    GlyphKeyed(glyph_keyed::Options),
     /// The initial font is a subset for the base with the glyphs renumbered, and table-keyed
-    /// patches turn it into the subsets for the base extended with the segments one after
-    /// another in their order and finally into the original font. Each patch applies only to
-    /// the font that the previous one gives, and hence a segment comes with those before it.
-    TableKeyed,
+    /// patches turn it into the subsets for the base extended with the segments in their
+    /// order and finally into the original font. Each patch applies only to the font that the
+    /// previous one gives, and hence a segment comes with those before it.
+    TableKeyed(table_keyed::Options),
     /// The two are combined. The initial font is a subset for the base with the glyphs keeping
-    /// their identifiers. Table-keyed patches extend all the tables except for the outlines
-    /// with the segments one after another in their order, and the outlines come by
-    /// glyph-keyed patches, one for each segment, which are independent of each other and of
-    /// the table-keyed ones.
-    Mixed,
+    /// their identifiers. A table-keyed patch brings all the tables except for the outlines,
+    /// or several do so with the segments in their order, and the outlines come by glyph-keyed
+    /// patches, one for each segment, which are independent of each other and of the
+    /// table-keyed ones.
+    Mixed(mixed::Options),
 }
 
 /// Options of the encoder.
+///
+/// The options that are specific to a way of encoding are given along with it.
 #[derive(Clone, Debug)]
 pub struct Options {
     /// The way of encoding, which defaults to glyph-keyed patches.
@@ -57,10 +59,6 @@ pub struct Options {
     /// The template of the URLs of the patches, which defaults to the identifier followed by
     /// `.ifgk`.
     pub template: template::Record,
-    /// The size in bytes starting from which glyphs needed only by two segments together get a
-    /// patch of their own, which defaults to 1024; smaller ones go into the patch of one of the
-    /// two segments.
-    pub pair_threshold: usize,
     /// The quality of compression from 0, which is the fastest, to 11, which gives the smallest
     /// patches and is the default.
     pub quality: u32,
@@ -88,9 +86,16 @@ pub struct Options {
 /// those of the former. The fully expanded font is equivalent to the original one.
 pub fn encode(font: &[u8], options: &Options) -> Result<Encoding> {
     match options.mode {
-        Mode::GlyphKeyed => glyph_keyed::encode(font, options),
-        Mode::TableKeyed => table_keyed::encode(font, options),
-        Mode::Mixed => mixed::encode(font, options),
+        Mode::GlyphKeyed(ref specific) => glyph_keyed::encode(font, options, specific),
+        Mode::TableKeyed(ref specific) => table_keyed::encode(font, options, specific),
+        Mode::Mixed(ref specific) => mixed::encode(font, options, specific),
+    }
+}
+
+impl Default for Mode {
+    #[inline]
+    fn default() -> Self {
+        Self::GlyphKeyed(Default::default())
     }
 }
 
@@ -104,7 +109,6 @@ impl Default for Options {
                 template::Operation::ID32,
                 template::Operation::Literal(".ifgk".into()),
             ]),
-            pair_threshold: 1024,
             quality: 11,
         }
     }
@@ -173,8 +177,7 @@ pub(crate) fn derive_compatibility_id(font: &[u8], options: &Options) -> [u32; 4
             definition.feature_tags.hash(&mut hasher);
         }
         options.template.to_bytes().ok().hash(&mut hasher);
-        (options.mode as u8).hash(&mut hasher);
-        options.pair_threshold.hash(&mut hasher);
+        options.mode.hash(&mut hasher);
         options.quality.hash(&mut hasher);
         *value = hasher.finish();
     }

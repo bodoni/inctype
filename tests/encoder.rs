@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::io::Cursor;
 
 use inctype::definition::Definition;
-use inctype::encoder::{Mode, Options};
+use inctype::encoder::{Mode, Options, glyph_keyed, table_keyed};
 use inctype::patch::{GlyphKeyed, Map};
 use inctype::tape::Read;
 use inctype::template::Operation;
@@ -31,7 +31,7 @@ struct Glyphs {
 fn conjuncts() {
     let data = Fixture::HindMysuru.data();
     let options = Options {
-        pair_threshold: 0,
+        mode: Mode::GlyphKeyed(glyph_keyed::Options { pair_threshold: 0 }),
         ..segment(&data, 20)
     };
     let encoding = ok!(encode(&data, &options));
@@ -117,7 +117,7 @@ fn features() {
     // A segment is added for the stylistic set, which turns glyph 28 into glyph 54, and the
     // alternate is placed into a separate patch.
     let options = Options {
-        pair_threshold: 0,
+        mode: Mode::GlyphKeyed(glyph_keyed::Options { pair_threshold: 0 }),
         ..segment(&data, 20)
     };
     let encoding = ok!(encode(&data, &options));
@@ -208,7 +208,7 @@ fn pairs() {
     let options = Options {
         base: Definition::from_code_points([0x20]),
         segments: segments.clone(),
-        pair_threshold: 0,
+        mode: Mode::GlyphKeyed(glyph_keyed::Options { pair_threshold: 0 }),
         ..Default::default()
     };
     let encoding = ok!(encode(&data, &options));
@@ -230,7 +230,7 @@ fn pairs() {
 
     // The ligature is placed into the patch of one of the segments.
     let options = Options {
-        pair_threshold: Options::default().pair_threshold,
+        mode: Default::default(),
         ..options
     };
     let encoding = ok!(encode(&data, &options));
@@ -363,7 +363,7 @@ fn table_keyed() {
     ] {
         let data = fixture.data();
         let mut options = Options {
-            mode: Mode::TableKeyed,
+            mode: Mode::TableKeyed(Default::default()),
             quality: 5,
             ..segment(&data, 20)
         };
@@ -426,6 +426,19 @@ fn table_keyed() {
         let other = ok!(encode(&data, &options));
         assert!(other.font == encoding.font && other.patches == encoding.patches);
 
+        // With all the segments in one patch, a single patch gives the original font.
+        options.mode = Mode::TableKeyed(table_keyed::Options {
+            segments_per_patch: usize::MAX,
+        });
+        let other = ok!(encode(&data, &options));
+        assert_eq!(other.font.len(), encoding.font.len());
+        assert_eq!(other.patches.len(), 1);
+        options.mode = Mode::TableKeyed(table_keyed::Options {
+            segments_per_patch: 0,
+        });
+        assert!(encode(&data, &options).is_err());
+        options.mode = Mode::TableKeyed(Default::default());
+
         // Without segments, a single patch gives the original font.
         options.segments.clear();
         let other = ok!(encode(&data, &options));
@@ -438,7 +451,7 @@ fn table_keyed() {
     let data = Fixture::SourceSerifPro.data();
     let cmap: CharacterMapping = ok!(Cursor::new(table(&data, b"cmap")).take());
     let mut options = Options {
-        mode: Mode::TableKeyed,
+        mode: Mode::TableKeyed(Default::default()),
         base: Definition::from_code_points(ok!(ok!(cmap.select()).mapping::<u32>()).into_keys()),
         quality: 5,
         ..Default::default()

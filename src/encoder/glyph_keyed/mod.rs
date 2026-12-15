@@ -7,7 +7,7 @@ use opentype::postscript::compact1::{FontSet, Number, Operator};
 use truetype::tape::Read;
 use truetype::{GlyphID, Tag, u24};
 
-use super::{Encoding, Options, create_entry, derive_compatibility_id};
+use super::{Encoding, create_entry, derive_compatibility_id};
 use crate::closure::Closure;
 use crate::definition::Definition;
 use crate::font::{Font, GLYPH_TAGS};
@@ -16,6 +16,15 @@ use crate::patch::map::entry;
 use crate::patch::{Format, GlyphKeyed, Map};
 use crate::value::Write;
 use crate::{Result, value};
+
+/// Options of the encoder that are specific to glyph-keyed patches.
+#[derive(Clone, Debug, Hash)]
+pub struct Options {
+    /// The size in bytes starting from which glyphs needed only by two segments together get a
+    /// patch of their own, which defaults to 1024; smaller ones go into the patch of one of the
+    /// two segments.
+    pub pair_threshold: usize,
+}
 
 // The glyphs of the initial font, those of each segment in addition to the base, and those
 // needed only when two segments, given by their indices, are loaded together. The glyphs needed
@@ -28,7 +37,11 @@ struct Partition<'l> {
 
 // Encode a font as an initial font with the outlines of the base and a glyph-keyed patch for
 // each segment.
-pub fn encode(font: &[u8], options: &Options) -> Result<Encoding> {
+pub(crate) fn encode(
+    font: &[u8],
+    options: &super::Options,
+    specific: &Options,
+) -> Result<Encoding> {
     let (base, segments) = (&options.base, &options.segments);
     if segments
         .iter()
@@ -60,7 +73,7 @@ pub fn encode(font: &[u8], options: &Options) -> Result<Encoding> {
         }
     }
 
-    let pairs = merge_pairs(&mut partition, &sources, options.pair_threshold);
+    let pairs = merge_pairs(&mut partition, &sources, specific.pair_threshold);
 
     // Create the patches and the entries, skipping the segments adding no glyphs.
     let mut patches = vec![];
@@ -117,6 +130,15 @@ pub fn encode(font: &[u8], options: &Options) -> Result<Encoding> {
         font: font.write()?,
         patches,
     })
+}
+
+impl Default for Options {
+    #[inline]
+    fn default() -> Self {
+        Self {
+            pair_threshold: 1024,
+        }
+    }
 }
 
 impl Closure {
