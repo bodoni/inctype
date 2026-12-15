@@ -5,11 +5,21 @@ The package provides incremental font transfer.
 ## Examples
 
 A font can be [encoded][example-encode] into an initial font and patches, with
-the former then extended with the latter, or [subset][example-subset] on its
-own:
+the outlines coming by glyph-keyed patches and the other tables by table-keyed
+ones or with only one of the two kinds:
 
 ```shell
 cargo run --example encode -- SourceSerifPro-Regular.otf
+cargo run --example encode -- SourceSerifPro-Regular.otf glyph-keyed
+cargo run --example encode -- SourceSerifPro-Regular.otf table-keyed
+```
+
+The initial font can then be [extended][example-extend] with the patches that
+given characters and features need, and a font can also be
+[subset][example-subset] on its own:
+
+```shell
+cargo run --example extend -- SourceSerifPro-Regular.otf
 cargo run --example subset -- SourceSerifPro-Regular.otf
 ```
 
@@ -29,6 +39,7 @@ will be licensed according to the terms given in [LICENSE.md](LICENSE.md).
 [documentation-img]: https://docs.rs/inctype/badge.svg
 [documentation-url]: https://docs.rs/inctype
 [example-encode]: https://github.com/bodoni/inctype/blob/main/examples/encode.rs
+[example-extend]: https://github.com/bodoni/inctype/blob/main/examples/extend.rs
 [example-subset]: https://github.com/bodoni/inctype/blob/main/examples/subset.rs
 [package-img]: https://img.shields.io/crates/v/inctype.svg
 [package-url]: https://crates.io/crates/inctype
