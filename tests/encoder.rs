@@ -313,6 +313,38 @@ fn pairs() {
 }
 
 #[test]
+fn overlap() {
+    let data = Fixture::SourceSerifPro.data();
+    let features = |tags: &[&[u8; 4]]| Definition {
+        feature_tags: tags.iter().map(|tag| Tag(**tag)).collect(),
+        ..Default::default()
+    };
+    for mode in [
+        Mode::GlyphKeyed(Default::default()),
+        Mode::TableKeyed(Default::default()),
+        Mode::Mixed(Default::default()),
+    ] {
+        // What the base has is not asked for again, even though the segments have it too.
+        let mut base = Definition::from_code_points(0x20..0x7f);
+        base.extend(&features(&[b"onum"]));
+        let options = Options {
+            mode,
+            base: base.clone(),
+            segments: vec![
+                Definition::from_code_points(0x70..0x100),
+                features(&[b"onum", b"sups"]),
+            ],
+            ..Default::default()
+        };
+        let encoding = ok!(encode(&data, &options));
+        assert!(ok!(select(&encoding.font, &base)).is_empty());
+        let mut definition = Definition::from_code_points(0x30..0x3a);
+        definition.extend(&features(&[b"sups"]));
+        assert!(!ok!(select(&encoding.font, &definition)).is_empty());
+    }
+}
+
+#[test]
 fn required() {
     const DOTTED_CIRCLE: u32 = 0x25cc;
     const EN_DASH: u32 = 0x2013;

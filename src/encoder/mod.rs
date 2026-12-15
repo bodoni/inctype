@@ -78,6 +78,9 @@ pub fn encode(font: &[u8], options: &Options) -> Result<Encoding> {
         segment
             .code_points
             .retain(|code_point| !options.base.code_points.contains(code_point));
+        segment
+            .feature_tags
+            .retain(|tag| !options.base.feature_tags.contains(tag));
     }
     let options = &options;
     match options.mode {
