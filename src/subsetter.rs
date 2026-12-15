@@ -299,10 +299,7 @@ fn prune_outlines(
         let version = [data[0], data[1], data[2], data[3]];
         data[..4].copy_from_slice(&[0, 1, 0, 0]);
         let header: HorizontalHeader = Cursor::new(&data).take()?;
-        let profile = match font.take::<MaximumProfile>(b"maxp")? {
-            Some(value) => value,
-            _ => raise!("found no maximum profile"),
-        };
+        let profile = font.maximum_profile()?;
         if let Some(table) = font.take_given::<HorizontalMetrics, _>(tag, (&header, &profile))? {
             metrics.push((header_tag, tag, version, header, table));
         }

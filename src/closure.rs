@@ -2,7 +2,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use opentype::tables::{ColorGlyphs, GlyphSubstitution};
 use truetype::tables::character_mapping::encoding;
-use truetype::tables::{CharacterMapping, FontHeader, GlyphData, GlyphMapping, MaximumProfile};
+use truetype::tables::{CharacterMapping, GlyphData, GlyphMapping};
 use truetype::{GlyphID, Tag};
 
 use crate::Result;
@@ -22,14 +22,8 @@ pub struct Closure {
 
 impl Closure {
     pub fn read(font: &Font) -> Result<Self> {
-        let head = match font.take::<FontHeader>(b"head")? {
-            Some(value) => value,
-            _ => raise!("found no font header"),
-        };
-        let maxp = match font.take::<MaximumProfile>(b"maxp")? {
-            Some(value) => value,
-            _ => raise!("found no maximum profile"),
-        };
+        let head = font.font_header()?;
+        let maxp = font.maximum_profile()?;
         let cmap = match font.take::<CharacterMapping>(b"cmap")? {
             Some(value) => value,
             _ => raise!("found no character-to-glyph mapping"),

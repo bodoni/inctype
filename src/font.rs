@@ -83,9 +83,20 @@ impl Font {
         Ok(tape.into_inner())
     }
 
+    pub fn font_header(&self) -> Result<FontHeader> {
+        match self.take::<FontHeader>(b"head")? {
+            Some(value) => Ok(value),
+            _ => raise!("found no font header"),
+        }
+    }
+
     pub fn glyph_count(&self) -> Result<usize> {
+        Ok(self.maximum_profile()?.glyph_count())
+    }
+
+    pub fn maximum_profile(&self) -> Result<MaximumProfile> {
         match self.take::<MaximumProfile>(b"maxp")? {
-            Some(value) => Ok(value.glyph_count()),
+            Some(value) => Ok(value),
             _ => raise!("found no maximum profile"),
         }
     }
@@ -98,10 +109,7 @@ impl Font {
             b"CFF " => charstrings(data, cff_offset)?.1.data,
             b"glyf" => {
                 let head = self.font_header()?;
-                let maxp = match self.take::<MaximumProfile>(b"maxp")? {
-                    Some(value) => value,
-                    _ => raise!("found no maximum profile"),
-                };
+                let maxp = self.maximum_profile()?;
                 let loca = match self.take_given::<GlyphMapping, _>(b"loca", (&head, &maxp))? {
                     Some(value) => value,
                     _ => raise!("found no glyph-to-location mapping"),
@@ -159,13 +167,6 @@ impl Font {
             _ => raise!("found a table without glyph data ({:?})", Tag(*tag)),
         }
         Ok(())
-    }
-
-    fn font_header(&self) -> Result<FontHeader> {
-        match self.take::<FontHeader>(b"head")? {
-            Some(value) => Ok(value),
-            _ => raise!("found no font header"),
-        }
     }
 
     fn require(&self, tag: &[u8; 4]) -> Result<&[u8]> {
