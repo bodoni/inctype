@@ -7,9 +7,8 @@ use std::io::Cursor;
 use std::path::PathBuf;
 
 use inctype::definition::Definition;
-use inctype::encoder::Options;
-use inctype::template::Operation;
-use inctype::{Encoding, Template, apply, encode};
+use inctype::encoder::{Mode, Options};
+use inctype::{Encoding, encode, extend};
 use opentype::Font;
 use test::{Bencher, black_box};
 use truetype::Tag;
@@ -18,52 +17,74 @@ use truetype::tape::Read;
 
 macro_rules! ok(($result:expr) => ($result.unwrap()));
 
-mod apply {
-    use super::*;
+// Define the benchmarks of a function for each way of encoding and each font.
+macro_rules! implement(
+    ($function:ident { $($mode:ident => $variant:ident,)+ }) => (
+        $(
+            mod $mode {
+                use super::*;
 
-    #[bench]
-    fn gingham(bencher: &mut Bencher) {
-        run(bencher, "Gingham.ttf");
-    }
-
-    #[bench]
-    fn kalnia_glaze(bencher: &mut Bencher) {
-        run(bencher, "KalniaGlaze[wdth,wght].ttf");
-    }
-
-    #[bench]
-    fn source_serif_pro(bencher: &mut Bencher) {
-        run(bencher, "SourceSerifPro-Regular.otf");
-    }
-
-    fn run(bencher: &mut Bencher, file_name: &str) {
-        let data = load(file_name);
-        let encoding = setup(&data);
-        bencher.iter(|| black_box(ok!(apply(&encoding.font, &encoding.patches))));
-    }
-}
+                implement! {
+                    @fonts $function, Mode::$variant(Default::default()), {
+                        gingham => "Gingham.ttf",
+                        kalnia_glaze => "KalniaGlaze[wdth,wght].ttf",
+                        source_serif_pro => "SourceSerifPro-Regular.otf",
+                    }
+                }
+            }
+        )+
+    );
+    (@fonts $function:ident, $mode:expr, { $($name:ident => $file_name:literal,)+ }) => (
+        $(
+            #[bench]
+            fn $name(bencher: &mut Bencher) {
+                $function(bencher, $file_name, $mode);
+            }
+        )+
+    );
+);
 
 mod encode {
     use super::*;
 
-    #[bench]
-    fn gingham(bencher: &mut Bencher) {
-        run(bencher, "Gingham.ttf");
+    implement! {
+        run {
+            glyph_keyed => GlyphKeyed,
+            mixed => Mixed,
+            table_keyed => TableKeyed,
+        }
     }
 
-    #[bench]
-    fn kalnia_glaze(bencher: &mut Bencher) {
-        run(bencher, "KalniaGlaze[wdth,wght].ttf");
-    }
-
-    #[bench]
-    fn source_serif_pro(bencher: &mut Bencher) {
-        run(bencher, "SourceSerifPro-Regular.otf");
-    }
-
-    fn run(bencher: &mut Bencher, file_name: &str) {
+    fn run(bencher: &mut Bencher, file_name: &str, mode: Mode) {
         let data = load(file_name);
-        bencher.iter(|| black_box(setup(&data)));
+        let (_, options) = setup(&data, mode);
+        bencher.iter(|| black_box(ok!(encode(&data, &options))));
+    }
+}
+
+mod extend {
+    use super::*;
+
+    implement! {
+        run {
+            glyph_keyed => GlyphKeyed,
+            mixed => Mixed,
+            table_keyed => TableKeyed,
+        }
+    }
+
+    // Extend the initial font to cover all the code points.
+    fn run(bencher: &mut Bencher, file_name: &str, mode: Mode) {
+        let data = load(file_name);
+        let (definition, options) = setup(&data, mode);
+        let Encoding { font, patches } = ok!(encode(&data, &options));
+        bencher.iter(|| {
+            black_box(ok!(extend(&font, &definition, |url| {
+                Ok(ok!(patches.iter().find(|(other, _)| other == url))
+                    .1
+                    .clone())
+            })))
+        });
     }
 }
 
@@ -72,8 +93,11 @@ fn load(file_name: &str) -> Vec<u8> {
     ok!(std::fs::read(path))
 }
 
-// Encode a font, splitting its code points into a base and segments of 20 code points each.
-fn setup(data: &[u8]) -> Encoding {
+// Return all the code points of a font and the options splitting them into a base and segments
+// of equal size.
+fn setup(data: &[u8], mode: Mode) -> (Definition, Options) {
+    const SEGMENT_COUNT: usize = 4;
+
     let font = ok!(Font::read(&mut Cursor::new(data)));
     let record = ok!(font
         .offsets
@@ -87,18 +111,19 @@ fn setup(data: &[u8]) -> Encoding {
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect::<Vec<_>>();
-    let mut chunks = code_points.chunks(20);
+    let size = code_points.len().div_ceil(SEGMENT_COUNT + 1).max(1);
+    let mut chunks = code_points.chunks(size);
     let base = Definition::from_code_points(chunks.next().unwrap_or_default().iter().copied());
     let segments = chunks
         .map(|chunk| Definition::from_code_points(chunk.iter().copied()))
         .collect::<Vec<_>>();
     // Compress as fast as possible so that the encoder itself is measured.
     let options = Options {
+        mode,
         base,
         segments,
-        template: Template::from_iter([Operation::ID32]),
         quality: 0,
         ..Default::default()
     };
-    ok!(encode(data, &options))
+    (Definition::from_code_points(code_points), options)
 }
