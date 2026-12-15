@@ -8,6 +8,7 @@ use truetype::tape::Read;
 use truetype::{GlyphID, Tag, u24};
 
 use super::{Encoding, create_entry, derive_compatibility_id};
+use crate::Result;
 use crate::closure::Closure;
 use crate::definition::Definition;
 use crate::font::{Font, GLYPH_TAGS};
@@ -15,7 +16,6 @@ use crate::patch::glyph_keyed::Patches;
 use crate::patch::map::entry;
 use crate::patch::{Format, GlyphKeyed, Map};
 use crate::value::Write;
-use crate::{Result, value};
 
 /// Options of the encoder that are specific to glyph-keyed patches.
 #[derive(Clone, Debug, Hash)]
@@ -28,6 +28,13 @@ pub struct Options {
     /// gets a segment of its own, which defaults to true. Otherwise, the glyphs that only such
     /// features need stay in the initial font.
     pub feature_segments: bool,
+}
+
+// An encoding before the patch map is added to the font.
+pub(crate) struct Parts {
+    pub font: Font,
+    pub map: Map,
+    pub patches: Vec<(String, Vec<u8>)>,
 }
 
 // The glyphs of the initial font, those of each segment in addition to the base, and those
@@ -46,6 +53,12 @@ pub(crate) fn encode(
     options: &super::Options,
     specific: &Options,
 ) -> Result<Encoding> {
+    prepare(font, options, specific)?.assemble()
+}
+
+// Return the font with the outlines of the base, the patch map, which is yet to be added, and
+// a glyph-keyed patch for each segment.
+pub(crate) fn prepare(font: &[u8], options: &super::Options, specific: &Options) -> Result<Parts> {
     let (base, segments) = (&options.base, &options.segments);
     if segments
         .iter()
@@ -117,7 +130,6 @@ pub(crate) fn encode(
 
     strip(&mut font, sources, &partition.initial, cff_offset)?;
 
-    // Add the patch map, placing it first so that it can be read before the rest.
     let map = Map {
         format: 2,
         reserved: u24(0),
@@ -128,13 +140,20 @@ pub(crate) fn encode(
         entries,
         ..Default::default()
     };
-    font.tables
-        .insert(0, (Tag(*b"IFT "), value::Write::to_bytes(&map)?));
+    Ok(Parts { font, map, patches })
+}
 
-    Ok(Encoding {
-        font: font.write()?,
-        patches,
-    })
+impl Parts {
+    // Add the patch map to the font, placing it first so that it can be read before the rest.
+    pub fn assemble(mut self) -> Result<Encoding> {
+        self.font
+            .tables
+            .insert(0, (Tag(*b"IFT "), self.map.to_bytes()?));
+        Ok(Encoding {
+            font: self.font.write()?,
+            patches: self.patches,
+        })
+    }
 }
 
 impl Default for Options {

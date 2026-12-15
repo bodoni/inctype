@@ -1,13 +1,15 @@
 //! The encoder with both glyph-keyed and table-keyed patches.
 
+use truetype::Tag;
+
 use super::state::{chain, plan};
 use super::{Encoding, derive_compatibility_id, glyph_keyed, table_keyed};
+use crate::Result;
 use crate::definition::Definition;
-use crate::font::{Font, GLYPH_TAGS};
+use crate::font::Font;
 use crate::patch::{Format, Map};
 use crate::subsetter::{self, subset};
 use crate::value::Write;
-use crate::{Result, value};
 
 /// Options of the encoder that are specific to both glyph-keyed and table-keyed patches.
 #[derive(Clone, Debug, Hash)]
@@ -24,10 +26,10 @@ pub struct Options {
     pub remainder_segment: bool,
 }
 
-// The tables that glyph-keyed patches change in addition to those with the glyphs, which makes
-// them unfit for table-keyed patches, since these refer to the tables as they were when
-// encoding. The font header tells the format of the glyph locations.
-const FIXED_TAGS: [&[u8; 4]; 2] = [b"IFTX", b"head"];
+// The tables that glyph-keyed patches change, which makes them unfit for table-keyed patches,
+// since these refer to the tables as they were when encoding. The font header tells the format
+// of the glyph locations.
+const FIXED_TAGS: [&[u8; 4]; 5] = [b"CFF ", b"glyf", b"gvar", b"head", b"loca"];
 
 impl Default for Options {
     #[inline]
@@ -78,34 +80,29 @@ pub(crate) fn encode(
         }
     }
     let options = &options;
-    let Encoding { font, mut patches } = glyph_keyed::encode(data, options, &specific.glyph_keyed)?;
+    let parts = glyph_keyed::prepare(data, options, &specific.glyph_keyed)?;
     // There is nothing to load when the base covers the font.
     if states.is_empty() {
-        return Ok(Encoding { font, patches });
+        return parts.assemble();
     }
+    let glyph_keyed::Parts {
+        font,
+        map: glyphs,
+        mut patches,
+    } = parts;
 
     // The tables with the outlines and those changing along with them are the same in all the
     // states, and the patch map of the glyph-keyed patches becomes the second one.
-    let mut fixed = Font::read(&font)?;
-    let glyphs = match fixed.take::<Map>(b"IFT ")? {
-        Some(map) => map,
-        _ => raise!("found no patch map"),
-    };
-    let data_of_glyphs = value::Write::to_bytes(&glyphs)?;
-    fixed.remove(b"IFT ");
-    fixed.set(b"IFTX", data_of_glyphs);
-    fixed.tables.retain(|(tag, _)| {
-        GLYPH_TAGS
-            .iter()
-            .chain(FIXED_TAGS.iter())
-            .any(|other| tag == *other)
-            || tag == b"loca"
-    });
+    let mut fixed = font.tables;
+    fixed.retain(|(tag, _)| FIXED_TAGS.iter().any(|other| tag == *other));
+    fixed.push((Tag(*b"IFTX"), glyphs.to_bytes()?));
     // The specification requires the offset to the charstrings of CFF to be in IFT.
     let compose = |mut state: Font, mut map: Map| -> Result<Font> {
         map.cff_offset = glyphs.cff_offset;
-        state.tables.retain(|(tag, _)| fixed.get(&tag.0).is_none());
-        state.tables.extend(fixed.tables.iter().cloned());
+        state
+            .tables
+            .retain(|(tag, _)| fixed.iter().all(|(other, _)| other != tag));
+        state.tables.extend(fixed.iter().cloned());
         state.set(b"IFT ", map.to_bytes()?);
         Ok(state)
     };
