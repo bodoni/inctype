@@ -6,6 +6,8 @@ pub mod glyph_keyed;
 pub mod mixed;
 pub mod table_keyed;
 
+mod state;
+
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use crate::definition::Definition;

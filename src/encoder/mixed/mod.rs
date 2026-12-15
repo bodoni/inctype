@@ -1,10 +1,11 @@
 //! The encoder with both glyph-keyed and table-keyed patches.
 
-use super::table_keyed::{create_map, create_patch, plan};
+use super::state::{chain, plan};
 use super::{Encoding, derive_compatibility_id, glyph_keyed, table_keyed};
 use crate::definition::Definition;
 use crate::font::{Font, GLYPH_TAGS};
 use crate::patch::{Format, Map};
+use crate::subsetter::{self, subset};
 use crate::value::Write;
 use crate::{Result, value};
 
@@ -100,59 +101,38 @@ pub(crate) fn encode(
             .any(|other| tag == *other)
             || tag == b"loca"
     });
-    let compose = |mut state: Font, map: &Map| -> Result<Font> {
+    // The specification requires the offset to the charstrings of CFF to be in IFT.
+    let compose = |mut state: Font, mut map: Map| -> Result<Font> {
+        map.cff_offset = glyphs.cff_offset;
         state.tables.retain(|(tag, _)| fixed.get(&tag.0).is_none());
         state.tables.extend(fixed.tables.iter().cloned());
-        state.set(b"IFT ", value::Write::to_bytes(map)?);
+        state.set(b"IFT ", map.to_bytes()?);
         Ok(state)
     };
 
-    // The identifiers of the table-keyed patches follow those of the glyph-keyed ones.
-    let template = options.template.to_bytes()?;
+    // The identifiers of the table-keyed patches follow those of the glyph-keyed ones, and
+    // the last state has the tables of the original font.
     let mut compatibility_id = derive_compatibility_id(data, options);
     compatibility_id[2] = !compatibility_id[2];
-    let offset = patches.len();
-    let mut fonts = Vec::with_capacity(states.len() + 1);
-    let mut ids = Vec::with_capacity(states.len());
-    for (index, state) in states.iter().enumerate() {
-        let (id, mut map) = create_map(
-            state,
-            offset + index,
-            compatibility_id,
-            Format::TableKeyedPartial,
-            &template,
-        )?;
-        // The specification requires the offset to the charstrings of CFF to be in IFT.
-        map.cff_offset = glyphs.cff_offset;
-        let subset = crate::subsetter::subset(
-            data,
-            &state.definition,
-            &crate::subsetter::Options { renumber: false },
-        )?;
-        fonts.push(compose(Font::read(&subset)?, &map)?);
-        ids.push((id, map.compatibility_id));
-    }
-    // The last state has the tables of the original font and nothing more to offer in terms
-    // of tables.
-    let mut map = Map {
-        format: 2,
+    let Encoding {
+        font,
+        patches: others,
+    } = chain(
+        &states,
+        patches.len(),
         compatibility_id,
-        patch_format: Format::TableKeyedPartial,
-        template: template.clone(),
-        cff_offset: glyphs.cff_offset,
-        ..Default::default()
-    };
-    map.compatibility_id[3] = map.compatibility_id[3].wrapping_add((offset + states.len()) as u32);
-    let initial = fonts[0].write()?;
-    fonts.push(compose(original, &map)?);
-    for ((id, compatibility_id), pair) in ids.into_iter().zip(fonts.windows(2)) {
-        patches.push((
-            options.template.expand(&id),
-            create_patch(compatibility_id, &pair[0], &pair[1], options.quality)?,
-        ));
-    }
-    Ok(Encoding {
-        font: initial,
-        patches,
-    })
+        Format::TableKeyedPartial,
+        options,
+        |state, map| {
+            let subset = subset(
+                data,
+                &state.definition,
+                &subsetter::Options { renumber: false },
+            )?;
+            compose(Font::read(&subset)?, map)
+        },
+        |map| compose(original, map),
+    )?;
+    patches.extend(others);
+    Ok(Encoding { font, patches })
 }
