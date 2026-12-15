@@ -68,22 +68,12 @@ pub struct Options {
 
 /// Subset a font.
 ///
-/// The glyphs kept are those of the code points of the definition closed over the substitutions
-/// of the default features and those of the definition, the layers of color glyphs, and the
-/// components of composite glyphs. The other glyphs are emptied or, when renumbering, removed.
-/// The character-to-glyph mapping is reduced to the code points of the definition, the layout
-/// tables (`GSUB`, `GPOS`, `GDEF`, `kern`, and `COLR`) to the glyphs kept, and the glyph names,
-/// the digital signature, the justification table, and the Graphite tables are dropped. The
-/// other tables are kept as they are. Fonts with `MATH`, `mort`, or `morx` are rejected, since
-/// these tables refer to glyphs that the closure does not follow.
+/// The glyphs kept are those of the code points of the definition closed over the default
+/// features and those of the definition, color layers, and components. The other glyphs are
+/// emptied or, when renumbering, removed, and the tables are reduced accordingly.
 ///
-/// When renumbering, the tables indexed by glyph are rewritten, including the metrics and their
-/// variations, and the tables known not to depend on the glyph identifiers are kept as they are.
-/// Any other table is rejected, such as `VORG` and `VVAR`, except for `hdmx`, `LTSH`, and the
-/// tables private to font editors, which are dropped. Kerning subtables in formats other than 0
-/// are rejected as well.
-///
-/// There is support for neither `CFF2` nor design-space segments.
+/// Fonts with `CFF2`, `MATH`, `mort`, or `morx` are rejected, and so are, when renumbering,
+/// those with tables that cannot be rewritten, such as `VORG` and `VVAR`.
 pub fn subset(font: &[u8], definition: &Definition, options: &Options) -> Result<Vec<u8>> {
     if !definition.design_space_segments.is_empty() {
         raise!("found a definition with design-space segments, which is not supported yet");

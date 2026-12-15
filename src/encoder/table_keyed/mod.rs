@@ -163,9 +163,9 @@ pub(crate) fn create_patch(
 }
 
 // Return the states short of the original font, which cover the base extended with the segments
-// a given number at a time. Each state needs the next one for any code point and any optional feature
-// changing glyphs that it does not cover. The states stop where nothing is needed, and the
-// segments that add nothing are skipped.
+// a given number at a time. Each state needs the next one for any code point and any optional
+// feature changing glyphs that it does not cover. The states stop where nothing is needed, and
+// the segments that add nothing are skipped.
 pub(crate) fn plan(
     font: &Font,
     options: &super::Options,

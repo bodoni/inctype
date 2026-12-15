@@ -20,16 +20,9 @@ const MAX_PATCH_COUNT: usize = 2000;
 
 /// Apply patches to a font.
 ///
-/// The patches are given by their URLs and data, and they are what [`select`] asks for. One
-/// step is taken:
-///
-/// - if there are table-keyed patches, only one is applied, which is the first one with full
-///   invalidation, or else the first one listed by `IFT`, or else the first one listed by `IFTX`,
-///   and the other patches are left for the next step, since they might no longer be valid;
-///
-/// - otherwise, the glyph-keyed patches are applied in one pass. When several patches carry the
-///   same glyph, the first one wins. The entries of the patch maps that refer to the patches are
-///   marked as ignored.
+/// The patches are given by their URLs and data, as [`select`] asks for. One step is taken: a
+/// single table-keyed patch is applied, if any, and the others are left for the next step, or
+/// else all the glyph-keyed patches are, the first one winning when several carry a glyph.
 pub fn apply(font: &[u8], patches: &[(String, Vec<u8>)]) -> Result<Vec<u8>> {
     let mut font = Font::read(font)?;
     // The specification prescribes converting the flavors used for WOFF2 back.
@@ -113,14 +106,9 @@ where
 
 /// Select the patches to apply next to a font in order to cover a subset definition.
 ///
-/// The URLs are given in the order of application. They are the first match with full
-/// invalidation, if any, and nothing else, or otherwise, for each of `IFT` and `IFTX`, the first
-/// match with partial invalidation, if any, or else all the matches without invalidation. Among several matches with invalidation, the one with the
-/// largest intersection is the first, and the earliest one among equals. Nothing is selected
-/// when the font is fully extended.
-///
-/// The patches are to be given to [`apply`] and the selection repeated until it is empty, which
-/// is what [`extend`] does.
+/// The URLs are given in the order of application, those of the patches with invalidation
+/// first. They are to be given to [`apply`] and the selection repeated until it is empty,
+/// which is what [`extend`] does.
 pub fn select(font: &[u8], definition: &Definition) -> Result<Vec<String>> {
     let maps = read_maps(&Font::read(font)?)?;
     Ok(choose(&maps, definition)?
@@ -129,7 +117,10 @@ pub fn select(font: &[u8], definition: &Definition) -> Result<Vec<String>> {
         .collect())
 }
 
-// Return the URLs and the formats of the patches to apply next in the order of application.
+// Return the URLs and the formats of the patches to apply next in the order of application:
+// the first match with full invalidation alone, or else, for each patch map, the first match
+// with partial invalidation or all the matches without invalidation. Among several matches
+// with invalidation, the largest intersection wins, and the earliest entry among equals.
 fn choose(maps: &[([u8; 4], Map)], definition: &Definition) -> Result<Vec<(String, Format)>> {
     // The specification forbids the patch maps to share the identifier.
     if let [(_, one), (_, other)] = maps

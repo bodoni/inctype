@@ -68,14 +68,10 @@ impl Table {
     }
 
     /// Create an instance turning one set of tables into another given a compatibility
-    /// identifier and a quality of compression.
+    /// identifier and a quality of compression from 0 to 11.
     ///
-    /// The tables that are the same in both sets are left out. The tables that are missing from
-    /// the new set are removed. The other ones are compressed with the current data as a
-    /// dictionary when there are any and on their own otherwise. The patches are given in the
-    /// order of the new tables followed by the removed ones in the order of the current tables.
-    ///
-    /// The quality ranges from 0, which is the fastest, to 11, which gives the smallest patches.
+    /// The tables that are the same are left out, those that are gone are removed, and the
+    /// other ones are compressed with the current data, if any, as a dictionary.
     pub fn from_tables<'l, T, U>(
         compatibility_id: [u32; 4],
         current: T,
