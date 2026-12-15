@@ -2,55 +2,15 @@
 
 The package provides incremental font transfer.
 
-## Example
+## Examples
 
-```rust
-use inctype::encoder::Options;
-use inctype::template::Operation;
-use inctype::{Definition, Template, apply, encode};
+A font can be [encoded][example-encode] into an initial font and patches, with
+the former then extended with the latter, or [subset][example-subset] on its
+own:
 
-macro_rules! ok(($result:expr) => ($result.unwrap()));
-
-let path = "SourceSerifPro-Regular.otf";
-let font = ok!(std::fs::read(path));
-
-// Keep Basic Latin in the initial font, and put the rest into two segments.
-let options = Options {
-    base: Definition::from_code_points(0x20..0x7F),
-    segments: vec![
-        Definition::from_code_points(0xA0..0x100),
-        Definition::from_code_points(0x100..0x180),
-    ],
-    // Address each patch by its identifier followed by an extension.
-    template: Template::from_iter([Operation::ID32, Operation::Literal(".ifgk".into())]),
-    ..Default::default()
-};
-let encoding = ok!(encode(&font, &options));
-// The patches of the two segments are followed by those of the features that are not used by
-// default, such as old-style figures.
-assert_eq!(encoding.patches.len(), 11);
-assert_eq!(encoding.patches[0].0, "04.ifgk");
-
-// Extend the initial font with the first patch.
-let font = ok!(apply(&encoding.font, &encoding.patches[..1]));
-assert!(font.len() > encoding.font.len());
-```
-
-A font can also be subset on its own:
-
-```rust
-use inctype::subsetter::Options;
-use inctype::{Definition, subset};
-
-macro_rules! ok(($result:expr) => ($result.unwrap()));
-
-let path = "SourceSerifPro-Regular.otf";
-let font = ok!(std::fs::read(path));
-
-// Keep Basic Latin, and give the glyphs kept consecutive identifiers.
-let definition = Definition::from_code_points(0x20..0x7f);
-let subset = ok!(subset(&font, &definition, &Options { renumber: true }));
-assert!(subset.len() < font.len() / 2);
+```shell
+cargo run --example encode -- SourceSerifPro-Regular.otf
+cargo run --example subset -- SourceSerifPro-Regular.otf
 ```
 
 ## Limitations
@@ -68,5 +28,7 @@ will be licensed according to the terms given in [LICENSE.md](LICENSE.md).
 [build-url]: https://github.com/bodoni/inctype/actions/workflows/build.yml
 [documentation-img]: https://docs.rs/inctype/badge.svg
 [documentation-url]: https://docs.rs/inctype
+[example-encode]: https://github.com/bodoni/inctype/blob/main/examples/encode.rs
+[example-subset]: https://github.com/bodoni/inctype/blob/main/examples/subset.rs
 [package-img]: https://img.shields.io/crates/v/inctype.svg
 [package-url]: https://crates.io/crates/inctype
