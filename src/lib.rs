@@ -13,11 +13,15 @@
 //! ```
 //!
 //! The initial font can then be [extended][example-extend] with the patches that
-//! given characters and features need, and a font can also be
-//! [subset][example-subset] on its own:
+//! given characters and features need:
 //!
 //! ```shell
 //! cargo run --example extend -- SourceSerifPro-Regular.otf
+//! ```
+//!
+//! A font can also be [subset][example-subset] on its own, without any patches:
+//!
+//! ```shell
 //! cargo run --example subset -- SourceSerifPro-Regular.otf
 //! ```
 //!
