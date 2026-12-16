@@ -28,10 +28,6 @@ pub struct Options {
     /// gets a segment of its own, which defaults to true. Otherwise, the glyphs that only such
     /// features need stay in the initial font.
     pub feature_segments: bool,
-    /// Whether the subroutines of `CFF ` are put into the outlines calling them, which defaults
-    /// to true. It makes the initial font smaller, since the subroutines stay there whole
-    /// otherwise, and the patches larger.
-    pub flatten_subroutines: bool,
 }
 
 // An encoding before the patch map is added to the font.
@@ -87,7 +83,7 @@ pub(crate) fn prepare(font: &[u8], options: &super::Options, specific: &Options)
     let mut partition = partition(&closure, base, &segments)?;
 
     // Collect the data of the glyphs, after placing the charstrings at the end of the CFF table.
-    let cff_offset = normalize_cff(&mut font, specific.flatten_subroutines)?;
+    let cff_offset = normalize_cff(&mut font, options.flatten_subroutines)?;
     let mut sources = vec![];
     for tag in GLYPH_TAGS {
         if font.get(tag).is_some() {
@@ -166,7 +162,6 @@ impl Default for Options {
         Self {
             pair_threshold: 1024,
             feature_segments: true,
-            flatten_subroutines: true,
         }
     }
 }

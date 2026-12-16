@@ -46,10 +46,7 @@ fn automatic_segments() {
 
     // Without the segments of the optional features, there is a patch for each segment only,
     // and the glyphs that only such features need stay in the initial font.
-    let mut specific = glyph_keyed::Options {
-        flatten_subroutines: false,
-        ..Default::default()
-    };
+    let mut specific = glyph_keyed::Options::default();
     let mut options = Options {
         mode: Mode::GlyphKeyed(specific.clone()),
         ..general.clone()
@@ -67,7 +64,6 @@ fn automatic_segments() {
     // Without the segment of the rest of the code points, there is one patch fewer, and the
     // outlines of the rest stay in the initial font.
     let mut specific = mixed::Options::default();
-    specific.glyph_keyed.flatten_subroutines = false;
     options.mode = Mode::Mixed(specific.clone());
     let with = ok!(encode(&data, &options));
     specific.remainder_segment = false;
@@ -296,9 +292,10 @@ fn pairs() {
         segments: segments.clone(),
         mode: Mode::GlyphKeyed(glyph_keyed::Options {
             pair_threshold: 0,
-            flatten_subroutines: false,
             ..Default::default()
         }),
+        // The outlines are compared with the original ones as they are.
+        flatten_subroutines: false,
         ..Default::default()
     };
     let encoding = ok!(encode(&data, &options));
@@ -320,10 +317,7 @@ fn pairs() {
 
     // The ligature is placed into the patch of one of the segments.
     let options = Options {
-        mode: Mode::GlyphKeyed(glyph_keyed::Options {
-            flatten_subroutines: false,
-            ..Default::default()
-        }),
+        mode: Mode::GlyphKeyed(Default::default()),
         ..options
     };
     let encoding = ok!(encode(&data, &options));
@@ -689,16 +683,12 @@ fn flatten_subroutines() {
     for (mode, flatten) in [
         (Mode::GlyphKeyed(Default::default()), true),
         (Mode::Mixed(Default::default()), true),
-        (
-            Mode::GlyphKeyed(glyph_keyed::Options {
-                flatten_subroutines: false,
-                ..Default::default()
-            }),
-            false,
-        ),
+        (Mode::TableKeyed(Default::default()), true),
+        (Mode::GlyphKeyed(Default::default()), false),
     ] {
         let options = Options {
             mode,
+            flatten_subroutines: flatten,
             ..segment(&data, 20)
         };
         let encoding = ok!(encode(&data, &options));
@@ -719,7 +709,7 @@ fn flatten_subroutines() {
         assert!(draw(&extended) == draw(&original));
     }
     // The initial font is smaller without the subroutines.
-    assert!(sizes[0] < sizes[2]);
+    assert!(sizes[0] < sizes[3]);
 }
 
 #[test]

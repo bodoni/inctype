@@ -62,6 +62,12 @@ pub struct Options {
     /// The quality of compression from 0, which is the fastest, to 11, which gives the smallest
     /// patches and is the default.
     pub quality: u32,
+    /// Whether the subroutines of `CFF ` are put into the outlines calling them, which defaults
+    /// to true. With table-keyed patches alone, it makes both the initial font and the patches
+    /// smaller, since the outlines already loaded stay the same from one patch to another.
+    /// With glyph-keyed patches, it makes the initial font smaller, since the subroutines stay
+    /// there whole otherwise, and the patches larger.
+    pub flatten_subroutines: bool,
     /// Whether the initial font is marked as an incremental one, with its version being `IFTT`
     /// instead of `0x00010000` or `IFTO` instead of `OTTO`, which defaults to false. It is
     /// what the draft of the specification suggests for the flavor when compressing as WOFF2,
@@ -133,6 +139,7 @@ impl Default for Options {
                 template::Operation::Literal(".ift".into()),
             ]),
             quality: 11,
+            flatten_subroutines: true,
             mark: false,
         }
     }
@@ -171,6 +178,7 @@ pub(crate) fn derive_compatibility_id(font: &[u8], options: &Options) -> [u32; 4
         options.template.to_bytes().ok().hash(&mut hasher);
         options.mode.hash(&mut hasher);
         options.quality.hash(&mut hasher);
+        options.flatten_subroutines.hash(&mut hasher);
         *value = hasher.finish();
     }
     [
