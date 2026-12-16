@@ -103,9 +103,8 @@ impl Record {
     /// Return the height.
     #[inline]
     pub fn height(&self) -> u32 {
-        // TODO: The specification does not say what to do when the reserved bit is set. It is
-        // ignored here, as in googlefonts/fontations. Revisit once the specification assigns a
-        // meaning to the bit.
+        // TODO: The specification reserves the highest bit without saying what to do when it is
+        // set, and it is ignored here. Revisit once the specification assigns a meaning to it.
         ((self.header >> 2) & 0b1_1111) as u32
     }
 
@@ -134,9 +133,10 @@ impl Record {
             }
             position += branch_factor as usize;
             if node == 0 {
-                // TODO: The specification prescribes going to the step that empties the set at
-                // this point, which contradicts its own examples and is taken to be a mistake.
-                // Report it, and check that it is corrected as assumed here.
+                // TODO: The published specification goes to the step that empties the set at
+                // this point, which contradicts its own examples. Its draft goes on with the
+                // next node instead, which is what is done here. Check that the correction is
+                // published.
                 let first = start + bias;
                 let last = (first + factor.pow(height - depth + 1) - 1).min(MAXIMUM_VALUE);
                 values.extend((first..=last).map(|value| value as u32));

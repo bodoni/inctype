@@ -65,10 +65,9 @@ impl Table {
         if quality > 11 {
             raise!("found an unsupported quality of compression ({quality})");
         }
-        // As in the reference encoder, w3c/ift-encoder, the identifiers are 24 bits wide only
-        // when they do not fit otherwise, and the largest size of the decompressed data is the
-        // exact one. That encoder also refuses to create a patch without any glyphs, which the
-        // specification does not forbid, and which is allowed here.
+        // The identifiers are 24 bits wide only when they do not fit otherwise, and the largest
+        // size of the decompressed data is the exact one. A patch without any glyphs is allowed,
+        // since the specification does not forbid it.
         let wide = patches.glyph_ids.iter().any(|value| *value > 0xffff);
         let data = crate::walue::Write::to_bytes(patches, wide)?;
         let max_uncompressed_size = match u32::try_from(data.len()) {
@@ -98,9 +97,9 @@ impl Table {
         // The specification prescribes failing when the decompressed data are larger than
         // stated.
         //
-        // TODO: The client also fails when anything follows the compressed data, which the
-        // specification prescribes for table-keyed patches but not for glyph-keyed ones. Report
-        // the omission, and fail here as well if it is confirmed.
+        // TODO: The specification prescribes failing when anything follows the compressed data
+        // for table-keyed patches but not for glyph-keyed ones, which looks like an omission.
+        // Fail here as well if it is confirmed.
         let mut data = vec![];
         brotli::Decompressor::new(&*self.stream, 4096)
             .take(self.max_uncompressed_size as u64 + 1)
@@ -209,9 +208,8 @@ impl crate::walue::Read<bool> for Patches {
 impl crate::walue::Write<bool> for Patches {
     /// Write the glyph patches.
     ///
-    /// The data are written immediately after the offsets in the order of the latter, as the
-    /// reference encoder, w3c/ift-encoder, does, which the specification does not prescribe. The
-    /// counts and the offsets are regenerated.
+    /// The data are written immediately after the offsets in the order of the latter, which the
+    /// specification does not prescribe. The counts and the offsets are regenerated.
     fn write<T: crate::tape::Write>(&self, tape: &mut T, wide: bool) -> Result<()> {
         let glyph_count = match u32::try_from(self.glyph_ids.len()) {
             Ok(value) => value,
