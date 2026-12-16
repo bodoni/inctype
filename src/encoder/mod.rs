@@ -9,7 +9,7 @@ pub mod table_keyed;
 mod hasher;
 mod state;
 
-use std::hash::{Hash, Hasher as _};
+use std::hash::Hash;
 
 use crate::definition::Definition;
 use crate::patch::map::entry;
@@ -165,26 +165,21 @@ pub(crate) fn create_entry(segment: &Definition) -> Result<entry::Record> {
 }
 
 pub(crate) fn derive_compatibility_id(font: &[u8], options: &Options) -> [u32; 4] {
-    // Two hashes with different prefixes give the 128 bits needed.
-    let mut values = [0; 2];
-    for (prefix, value) in values.iter_mut().enumerate() {
-        let mut hasher = hasher::Hasher::default();
-        prefix.hash(&mut hasher);
-        font.hash(&mut hasher);
-        for definition in std::iter::once(&options.base).chain(&options.segments) {
-            definition.code_points.hash(&mut hasher);
-            definition.feature_tags.hash(&mut hasher);
-        }
-        options.template.to_bytes().ok().hash(&mut hasher);
-        options.mode.hash(&mut hasher);
-        options.quality.hash(&mut hasher);
-        options.flatten_subroutines.hash(&mut hasher);
-        *value = hasher.finish();
+    let mut hasher = hasher::Hasher::default();
+    font.hash(&mut hasher);
+    for definition in std::iter::once(&options.base).chain(&options.segments) {
+        definition.code_points.hash(&mut hasher);
+        definition.feature_tags.hash(&mut hasher);
     }
+    options.template.to_bytes().ok().hash(&mut hasher);
+    options.mode.hash(&mut hasher);
+    options.quality.hash(&mut hasher);
+    options.flatten_subroutines.hash(&mut hasher);
+    let value = hasher.value();
     [
-        (values[0] >> 32) as u32,
-        values[0] as u32,
-        (values[1] >> 32) as u32,
-        values[1] as u32,
+        (value >> 96) as u32,
+        (value >> 64) as u32,
+        (value >> 32) as u32,
+        value as u32,
     ]
 }
