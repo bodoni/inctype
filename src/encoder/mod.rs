@@ -60,7 +60,7 @@ pub struct Options {
     /// `.ift`.
     pub template: template::Record,
     /// The quality of compression from 0, which is the fastest, to 11, which gives the smallest
-    /// patches and is the default.
+    /// patches. It defaults to 8.
     pub quality: u32,
     /// Whether the subroutines of `CFF ` are put into the outlines calling them, which defaults
     /// to true. With table-keyed patches alone, it makes both the initial font and the patches
@@ -138,7 +138,7 @@ impl Default for Options {
                 template::Operation::ID32,
                 template::Operation::Literal(".ift".into()),
             ]),
-            quality: 11,
+            quality: 8,
             flatten_subroutines: true,
             mark: false,
         }
