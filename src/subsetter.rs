@@ -82,8 +82,11 @@ pub fn subset(font: &[u8], definition: &Definition, options: &Options) -> Result
     builder::write(&font)
 }
 
-// Subset a font in place.
-pub(crate) fn prune(font: &mut Builder, definition: &Definition, options: &Options) -> Result<()> {
+/// Subset a font in place.
+///
+/// It is [`subset`] for a font whose tables have already been read, which allows for editing
+/// them as part of subsetting, without reading the font a second time.
+pub fn prune(font: &mut Builder, definition: &Definition, options: &Options) -> Result<()> {
     if !definition.design_space_segments.is_empty() {
         raise!("found a definition with design-space segments, which is not supported yet");
     }

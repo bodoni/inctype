@@ -27,6 +27,13 @@ A font can also be [subset][example-subset] on its own, without any patches:
 cargo run --example subset -- SourceSerifPro-Regular.otf
 ```
 
+As part of subsetting, the tables can be [edited][example-obfuscate], such as
+for obfuscating the names, without reading the font a second time:
+
+```shell
+cargo run --example obfuscate -- SourceSerifPro-Regular.otf
+```
+
 ## Limitations
 
 - There is no support for `CFF2`.
@@ -44,6 +51,7 @@ will be licensed according to the terms given in [LICENSE.md](LICENSE.md).
 [documentation-url]: https://docs.rs/inctype
 [example-encode]: https://github.com/bodoni/inctype/blob/main/examples/encode.rs
 [example-extend]: https://github.com/bodoni/inctype/blob/main/examples/extend.rs
+[example-obfuscate]: https://github.com/bodoni/inctype/blob/main/examples/obfuscate.rs
 [example-subset]: https://github.com/bodoni/inctype/blob/main/examples/subset.rs
 [package-img]: https://img.shields.io/crates/v/inctype.svg
 [package-url]: https://crates.io/crates/inctype

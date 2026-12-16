@@ -25,6 +25,13 @@
 //! cargo run --example subset -- SourceSerifPro-Regular.otf
 //! ```
 //!
+//! As part of subsetting, the tables can be [edited][example-obfuscate], such as
+//! for obfuscating the names, without reading the font a second time:
+//!
+//! ```shell
+//! cargo run --example obfuscate -- SourceSerifPro-Regular.otf
+//! ```
+//!
 //! ## Limitations
 //!
 //! - There is no support for `CFF2`.
@@ -32,7 +39,10 @@
 //!
 //! [example-encode]: https://github.com/bodoni/inctype/blob/main/examples/encode.rs
 //! [example-extend]: https://github.com/bodoni/inctype/blob/main/examples/extend.rs
+//! [example-obfuscate]: https://github.com/bodoni/inctype/blob/main/examples/obfuscate.rs
 //! [example-subset]: https://github.com/bodoni/inctype/blob/main/examples/subset.rs
+
+pub extern crate opentype;
 
 #[macro_use(choices, flags, raise, table)]
 extern crate bytewise;
