@@ -16,7 +16,7 @@ exclude = ["tests/fixtures/*"]
 brotli = "9"
 data-encoding = "2"
 bytewise = "0.8.5"
-opentype = "0.49"
+opentype = "0.50"
 truetype = "0.57"
 
 [dev-dependencies]
