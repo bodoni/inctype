@@ -6,9 +6,10 @@ pub mod glyph_keyed;
 pub mod mixed;
 pub mod table_keyed;
 
+mod hasher;
 mod state;
 
-use std::hash::{DefaultHasher, Hash, Hasher};
+use std::hash::{Hash, Hasher as _};
 
 use crate::definition::Definition;
 use crate::patch::map::entry;
@@ -144,7 +145,7 @@ pub(crate) fn derive_compatibility_id(font: &[u8], options: &Options) -> [u32; 4
     // Two hashes with different prefixes give the 128 bits needed.
     let mut values = [0; 2];
     for (prefix, value) in values.iter_mut().enumerate() {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = hasher::Hasher::default();
         prefix.hash(&mut hasher);
         font.hash(&mut hasher);
         for definition in std::iter::once(&options.base).chain(&options.segments) {
