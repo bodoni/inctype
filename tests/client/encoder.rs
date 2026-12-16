@@ -138,6 +138,10 @@ fn mixed() {
         for segments_per_patch in [usize::MAX, 1] {
             let mut options = Options {
                 mode: Mode::Mixed(mixed::Options {
+                    glyph_keyed: glyph_keyed::Options {
+                        flatten_subroutines: false,
+                        ..Default::default()
+                    },
                     table_keyed: table_keyed::Options { segments_per_patch },
                     ..Default::default()
                 }),

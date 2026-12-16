@@ -7,7 +7,7 @@ use incremental_font_transfer::patchmap::{
     FeatureSet, PatchMap as OtherPatchMap, SubsetDefinition,
 };
 use inctype::Definition;
-use inctype::encoder::{Mode, Options};
+use inctype::encoder::{Mode, Options, glyph_keyed};
 use inctype::patch::Map;
 use inctype::value::Write;
 use opentype::Font;
@@ -187,7 +187,11 @@ pub fn segment(data: &[u8], size: usize) -> Options {
         .collect::<Vec<_>>();
     let (base, rest) = code_points.split_at(size.min(code_points.len()));
     Options {
-        mode: Mode::GlyphKeyed(Default::default()),
+        // The outlines are compared with the original ones as they are.
+        mode: Mode::GlyphKeyed(glyph_keyed::Options {
+            flatten_subroutines: false,
+            ..Default::default()
+        }),
         base: Definition::from_code_points(base.iter().copied()),
         // The states are compared with subsets for exactly what is asked for.
         required: Default::default(),

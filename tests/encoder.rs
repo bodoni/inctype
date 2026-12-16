@@ -46,7 +46,10 @@ fn automatic_segments() {
 
     // Without the segments of the optional features, there is a patch for each segment only,
     // and the glyphs that only such features need stay in the initial font.
-    let mut specific = glyph_keyed::Options::default();
+    let mut specific = glyph_keyed::Options {
+        flatten_subroutines: false,
+        ..Default::default()
+    };
     let mut options = Options {
         mode: Mode::GlyphKeyed(specific.clone()),
         ..general.clone()
@@ -64,6 +67,7 @@ fn automatic_segments() {
     // Without the segment of the rest of the code points, there is one patch fewer, and the
     // outlines of the rest stay in the initial font.
     let mut specific = mixed::Options::default();
+    specific.glyph_keyed.flatten_subroutines = false;
     options.mode = Mode::Mixed(specific.clone());
     let with = ok!(encode(&data, &options));
     specific.remainder_segment = false;
@@ -292,6 +296,7 @@ fn pairs() {
         segments: segments.clone(),
         mode: Mode::GlyphKeyed(glyph_keyed::Options {
             pair_threshold: 0,
+            flatten_subroutines: false,
             ..Default::default()
         }),
         ..Default::default()
@@ -315,7 +320,10 @@ fn pairs() {
 
     // The ligature is placed into the patch of one of the segments.
     let options = Options {
-        mode: Mode::GlyphKeyed(Default::default()),
+        mode: Mode::GlyphKeyed(glyph_keyed::Options {
+            flatten_subroutines: false,
+            ..Default::default()
+        }),
         ..options
     };
     let encoding = ok!(encode(&data, &options));
@@ -643,4 +651,73 @@ fn unsupported() {
             assert!(encode(&data, &other).is_err());
         }
     }
+}
+
+#[test]
+fn flatten_subroutines() {
+    use opentype::postscript::compact1::FontSet;
+    use opentype::postscript::compact1::font_set::Record;
+    use opentype::postscript::type2::Program;
+
+    let draw = |set: &FontSet| {
+        let Record::CharacterNameKeyed(record) = &set.records[0] else {
+            unreachable!();
+        };
+        let mut glyphs = vec![];
+        for code in set.character_strings[0].iter() {
+            let mut program = Program::new(code, &set.subroutines, &record.subroutines);
+            let mut operations = vec![];
+            while let Some(operation) = ok!(program.next()) {
+                operations.push(operation);
+            }
+            glyphs.push(operations);
+        }
+        glyphs
+    };
+    let count = |set: &FontSet| {
+        let Record::CharacterNameKeyed(record) = &set.records[0] else {
+            unreachable!();
+        };
+        set.subroutines.data.len() + record.subroutines.data.len()
+    };
+    let read = |data: &[u8]| -> FontSet { ok!(Cursor::new(table(data, b"CFF ")).take()) };
+
+    let data = Fixture::SourceSerifPro.data();
+    let original = read(&data);
+    assert!(count(&original) > 0);
+    let mut sizes = vec![];
+    for (mode, flatten) in [
+        (Mode::GlyphKeyed(Default::default()), true),
+        (Mode::Mixed(Default::default()), true),
+        (
+            Mode::GlyphKeyed(glyph_keyed::Options {
+                flatten_subroutines: false,
+                ..Default::default()
+            }),
+            false,
+        ),
+    ] {
+        let options = Options {
+            mode,
+            ..segment(&data, 20)
+        };
+        let encoding = ok!(encode(&data, &options));
+        // The initial font has no subroutines by default.
+        assert_eq!(count(&read(&encoding.font)) == 0, flatten);
+        sizes.push(encoding.font.len());
+
+        // The outlines of the extended font draw the same.
+        let mut everything = Definition::from_code_points(0..0x110000);
+        everything.feature_tags = feature_tags(&data);
+        let font = ok!(extend(&encoding.font, &everything, |url| {
+            Ok(ok!(encoding.patches.iter().find(|(other, _)| other == url))
+                .1
+                .clone())
+        }));
+        let extended = read(&font);
+        assert_eq!(count(&extended) == 0, flatten);
+        assert!(draw(&extended) == draw(&original));
+    }
+    // The initial font is smaller without the subroutines.
+    assert!(sizes[0] < sizes[2]);
 }
