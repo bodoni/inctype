@@ -24,8 +24,8 @@ pub fn get(font: &Builder, tag: &[u8; 4], cff_offset: Option<u32>) -> Result<Vec
     let glyphs = match tag {
         b"CFF " => read_character_strings(data, cff_offset)?.1.data,
         b"glyf" => {
-            let head = font::read_table::<FontHeader>(font)?;
-            let maxp = font::read_table::<MaximumProfile>(font)?;
+            let head = font::take::<FontHeader>(font)?;
+            let maxp = font::take::<MaximumProfile>(font)?;
             let loca = match font.take_given::<GlyphMapping, _>((&head, &maxp))? {
                 Some(value) => value,
                 _ => raise!("found no glyph-to-location mapping"),
@@ -38,7 +38,7 @@ pub fn get(font: &Builder, tag: &[u8; 4], cff_offset: Option<u32>) -> Result<Vec
         b"gvar" => Cursor::new(data).take::<GlyphVariations>()?.data,
         _ => raise!("found a table without glyph data ({:?})", Tag(*tag)),
     };
-    if glyphs.len() != font::read_table::<MaximumProfile>(font)?.glyph_count() {
+    if glyphs.len() != font::take::<MaximumProfile>(font)?.glyph_count() {
         raise!(
             "found a table inconsistent with the maximum profile ({:?})",
             Tag(*tag),
@@ -55,7 +55,7 @@ pub fn set(
     cff_offset: Option<u32>,
     glyphs: Vec<Vec<u8>>,
 ) -> Result<()> {
-    if glyphs.len() != font::read_table::<MaximumProfile>(font)?.glyph_count() {
+    if glyphs.len() != font::take::<MaximumProfile>(font)?.glyph_count() {
         raise!(
             "found glyph data inconsistent with the maximum profile ({:?})",
             Tag(*tag),
@@ -71,7 +71,7 @@ pub fn set(
             font.insert(tag, table);
         }
         b"glyf" => {
-            let (glyf, loca) = glyph_data::join(&font::read_table::<FontHeader>(font)?, glyphs)?;
+            let (glyf, loca) = glyph_data::join(&font::take::<FontHeader>(font)?, glyphs)?;
             font.insert(b"glyf", glyf);
             font.set(&loca)?;
         }

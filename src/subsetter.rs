@@ -304,7 +304,7 @@ fn prune_outlines(
         let version = [data[0], data[1], data[2], data[3]];
         data[..4].copy_from_slice(&[0, 1, 0, 0]);
         let header: HorizontalHeader = Cursor::new(&data).take()?;
-        let profile = font::read_table::<MaximumProfile>(font)?;
+        let profile = font::take::<MaximumProfile>(font)?;
         if let Some(data) = font.get(tag) {
             let table: HorizontalMetrics = Cursor::new(data).take_given((&header, &profile))?;
             metrics.push((header_tag, tag, version, header, table));

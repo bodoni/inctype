@@ -31,7 +31,7 @@ pub fn read(data: &[u8]) -> Result<Builder> {
 }
 
 // Read a table that has to be present.
-pub fn read_table<T>(font: &Builder) -> Result<T>
+pub fn take<T>(font: &Builder) -> Result<T>
 where
     T: Table + crate::value::Read,
 {

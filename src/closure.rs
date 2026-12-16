@@ -23,8 +23,8 @@ pub struct Closure {
 
 impl Closure {
     pub fn read(font: &Builder) -> Result<Self> {
-        let head = font::read_table::<FontHeader>(font)?;
-        let maxp = font::read_table::<MaximumProfile>(font)?;
+        let head = font::take::<FontHeader>(font)?;
+        let maxp = font::take::<MaximumProfile>(font)?;
         let cmap = match font.take::<CharacterMapping>()? {
             Some(value) => value,
             _ => raise!("found no character-to-glyph mapping"),

@@ -387,7 +387,7 @@ fn replace_glyphs(
     replacements: BTreeMap<Tag, BTreeMap<u32, Vec<u8>>>,
     cff_offset: Option<u32>,
 ) -> Result<()> {
-    let glyph_count = font::read_table::<MaximumProfile>(font)?.glyph_count();
+    let glyph_count = font::take::<MaximumProfile>(font)?.glyph_count();
     for (tag, replacements) in replacements {
         if replacements
             .keys()
