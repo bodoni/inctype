@@ -10,7 +10,7 @@ use inctype::Definition;
 use inctype::encoder::{Mode, Options};
 use inctype::patch::Map;
 use inctype::value::Write;
-use opentype::Font;
+use opentype::Parser;
 use opentype::postscript::compact1::FontSet;
 use opentype::tables::GlyphVariations;
 use read_fonts::FontRef;
@@ -103,7 +103,7 @@ pub fn select_subset(table: &OtherPatchMap, definition: &Definition) -> Vec<Stri
 
 // Return the tables of a font in the order of appearance.
 pub fn tables(data: &[u8]) -> Vec<(Tag, Vec<u8>)> {
-    let font = ok!(opentype::Font::read(&mut Cursor::new(data)));
+    let font = ok!(opentype::Parser::read(&mut Cursor::new(data)));
     font.offsets
         .records
         .iter()
@@ -169,7 +169,7 @@ impl Glyphs {
 
 // Return a table of a font, if present.
 pub fn get<'l>(data: &'l [u8], tag: &[u8; 4]) -> Option<&'l [u8]> {
-    let font = ok!(Font::read(&mut Cursor::new(data)));
+    let font = ok!(Parser::read(&mut Cursor::new(data)));
     font.offsets
         .records
         .iter()

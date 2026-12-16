@@ -5,13 +5,14 @@ mod tests;
 
 use std::collections::BTreeSet;
 
+use opentype::Builder;
 use truetype::u24;
 
 use super::{Encoding, create_entry};
 use crate::Result;
 use crate::closure::Closure;
 use crate::definition::Definition;
-use crate::font::Font;
+use crate::font;
 use crate::patch::map::entry;
 use crate::patch::{Format, Map, TableKeyed};
 use crate::value::Write;
@@ -39,8 +40,8 @@ pub(crate) fn chain<F, G>(
     finish: G,
 ) -> Result<Encoding>
 where
-    F: FnMut(&State, Map) -> Result<Font>,
-    G: FnOnce(Map) -> Result<Font>,
+    F: FnMut(&State, Map) -> Result<Builder>,
+    G: FnOnce(Map) -> Result<Builder>,
 {
     let template = options.template.to_bytes()?;
     let mut fonts = Vec::with_capacity(states.len() + 1);
@@ -51,7 +52,7 @@ where
         fonts.push(create(state, map)?);
     }
     let initial = match fonts.first() {
-        Some(font) => font.write()?,
+        Some(font) => font::write(font)?,
         _ => raise!("found no states"),
     };
     // The final font needs nothing, and hence its patch map has no entries.
@@ -134,8 +135,8 @@ fn create_map(
 // cannot be relied on: it is altered when a font is compressed and decompressed on the way.
 fn create_patch(
     compatibility_id: [u32; 4],
-    current: &Font,
-    new: &Font,
+    current: &Builder,
+    new: &Builder,
     quality: u32,
 ) -> Result<Vec<u8>> {
     let header = new.get(b"head");
@@ -157,7 +158,7 @@ fn create_patch(
 // and any optional feature that would add glyphs to it. The states stop where nothing is needed,
 // and the segments that add nothing are skipped.
 pub(crate) fn plan(
-    font: &Font,
+    font: &Builder,
     options: &super::Options,
     segments_per_patch: usize,
 ) -> Result<Vec<State>> {

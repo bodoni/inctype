@@ -1,16 +1,14 @@
 //! The encoder with table-keyed patches.
 
-use std::io::Cursor;
-
+use opentype::Builder;
 use opentype::postscript::compact1::FontSet;
-use truetype::tape::Read;
 
 use super::state::{chain, plan};
 use super::{Encoding, derive_compatibility_id};
 use crate::Result;
-use crate::font::Font;
+use crate::font;
 use crate::patch::Format;
-use crate::subsetter::{self, subset};
+use crate::subsetter::{self, prune};
 use crate::value::Write;
 
 /// Options of the encoder that are specific to table-keyed patches.
@@ -39,7 +37,7 @@ pub(crate) fn encode(
     options: &super::Options,
     specific: &Options,
 ) -> Result<Encoding> {
-    let mut original = Font::read(data)?;
+    let mut original = font::read(data)?;
     let states = plan(&original, options, specific.segments_per_patch)?;
     // There is nothing to load when the base covers the font.
     if states.is_empty() {
@@ -48,13 +46,9 @@ pub(crate) fn encode(
             patches: vec![],
         });
     }
-    let flattened;
-    let data = if options.flatten_subroutines && flatten(&mut original)? {
-        flattened = original.write()?;
-        &flattened
-    } else {
-        data
-    };
+    if options.flatten_subroutines {
+        flatten(&mut original)?;
+    }
     chain(
         &states,
         0,
@@ -62,29 +56,25 @@ pub(crate) fn encode(
         Format::TableKeyedFull,
         options,
         |state, map| {
-            let subset = subset(
-                data,
+            let mut font = original.clone();
+            prune(
+                &mut font,
                 &state.definition,
                 &subsetter::Options { renumber: true },
             )?;
-            let mut font = Font::read(&subset)?;
-            font.set(b"IFT ", map.to_bytes()?);
+            font.insert(b"IFT ", map.to_bytes()?);
             Ok(font)
         },
-        |_| Ok(original),
+        |_| Ok(original.clone()),
     )
 }
 
-// Put the subroutines of the CFF table, if any, into the charstrings, and tell if anything
-// has changed.
-fn flatten(font: &mut Font) -> Result<bool> {
-    let mut set: FontSet = match font.get(b"CFF ") {
-        Some(data) => Cursor::new(data).take()?,
-        _ => return Ok(false),
-    };
-    if !set.flatten()? {
-        return Ok(false);
+// Put the subroutines of the CFF table, if any, into the character strings.
+fn flatten(font: &mut Builder) -> Result<()> {
+    if let Some(mut set) = font.take::<FontSet>()?
+        && set.flatten()?
+    {
+        font.set(&set)?;
     }
-    font.set(b"CFF ", set.to_bytes()?);
-    Ok(true)
+    Ok(())
 }

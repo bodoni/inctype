@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use inctype::definition::Definition;
 use inctype::encoder::{Mode, Options};
 use inctype::{Encoding, encode, extend};
-use opentype::Font;
+use opentype::Parser;
 use test::{Bencher, black_box};
 use truetype::Tag;
 use truetype::tables::CharacterMapping;
@@ -98,7 +98,7 @@ fn load(file_name: &str) -> Vec<u8> {
 fn setup(data: &[u8], mode: Mode) -> (Definition, Options) {
     const SEGMENT_COUNT: usize = 4;
 
-    let font = ok!(Font::read(&mut Cursor::new(data)));
+    let font = ok!(Parser::read(&mut Cursor::new(data)));
     let record = ok!(font
         .offsets
         .records

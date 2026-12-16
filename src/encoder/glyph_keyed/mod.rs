@@ -3,15 +3,16 @@
 use std::collections::BTreeSet;
 use std::io::Cursor;
 
+use opentype::Builder;
 use opentype::postscript::compact1::{FontSet, Number, Operator};
-use truetype::tape::Read;
 use truetype::{GlyphID, Tag, u24};
 
 use super::{Encoding, create_entry, derive_compatibility_id};
 use crate::Result;
 use crate::closure::Closure;
 use crate::definition::Definition;
-use crate::font::{Font, GLYPH_TAGS};
+use crate::font;
+use crate::glyphs;
 use crate::patch::glyph_keyed::Patches;
 use crate::patch::map::entry;
 use crate::patch::{Format, GlyphKeyed, Map};
@@ -32,7 +33,7 @@ pub struct Options {
 
 // An encoding before the patch map is added to the font.
 pub(crate) struct Parts {
-    pub font: Font,
+    pub font: Builder,
     pub map: Map,
     pub patches: Vec<(String, Vec<u8>)>,
 }
@@ -69,7 +70,7 @@ pub(crate) fn prepare(font: &[u8], options: &super::Options, specific: &Options)
         );
     }
     let compatibility_id = derive_compatibility_id(font, options);
-    let mut font = Font::read(font)?;
+    let mut font = font::read(font)?;
     let closure = Closure::read(&font)?;
     let mut segments = segments.to_vec();
     if specific.feature_segments {
@@ -82,12 +83,13 @@ pub(crate) fn prepare(font: &[u8], options: &super::Options, specific: &Options)
     }
     let mut partition = partition(&closure, base, &segments)?;
 
-    // Collect the data of the glyphs, after placing the charstrings at the end of the CFF table.
+    // Collect the data of the glyphs, after placing the character strings at the end of the CFF
+    // table.
     let cff_offset = normalize_cff(&mut font, options.flatten_subroutines)?;
     let mut sources = vec![];
-    for tag in GLYPH_TAGS {
+    for tag in glyphs::TAGS {
         if font.get(tag).is_some() {
-            sources.push((Tag(*tag), font.get_glyphs(tag, cff_offset)?));
+            sources.push((Tag(*tag), glyphs::get(&font, tag, cff_offset)?));
         }
     }
 
@@ -150,7 +152,7 @@ impl Parts {
             .tables
             .insert(0, (Tag(*b"IFT "), self.map.to_bytes()?));
         Ok(Encoding {
-            font: self.font.write()?,
+            font: font::write(&self.font)?,
             patches: self.patches,
         })
     }
@@ -241,14 +243,13 @@ fn merge_pairs(
     pairs
 }
 
-// Rewrite the CFF table, if any, so that the charstrings come last, and return the offset to
-// them. The subroutines are put into the charstrings if asked for and possible.
-fn normalize_cff(font: &mut Font, flatten: bool) -> Result<Option<u32>> {
-    let data = match font.get(b"CFF ") {
-        Some(data) => data,
+// Rewrite the CFF table, if any, so that the character strings come last, and return the offset
+// to them. The subroutines are put into the character strings if asked for and possible.
+fn normalize_cff(font: &mut Builder, flatten: bool) -> Result<Option<u32>> {
+    let mut set = match font.take::<FontSet>()? {
+        Some(set) => set,
         _ => return Ok(None),
     };
-    let mut set: FontSet = Cursor::new(data).take()?;
     if flatten {
         set.flatten()?;
     }
@@ -256,9 +257,9 @@ fn normalize_cff(font: &mut Font, flatten: bool) -> Result<Option<u32>> {
     let operations = FontSet::operations(&mut Cursor::new(&data))?;
     let offset = match operations[0].get(Operator::CharacterStrings) {
         Some([Number::Integer(offset)]) => *offset as u32,
-        _ => raise!("found no offset to the charstrings in the CFF table"),
+        _ => raise!("found no offset to the character strings in the CFF table"),
     };
-    font.set(b"CFF ", data);
+    font.insert(b"CFF ", data);
     Ok(Some(offset))
 }
 
@@ -350,10 +351,10 @@ fn partition<'l>(
     })
 }
 
-// Replace the glyphs that are not in the initial font with empty ones. A stripped charstring
-// consists of `endchar` only.
+// Replace the glyphs that are not in the initial font with empty ones. A stripped character
+// string consists of `endchar` only.
 fn strip(
-    font: &mut Font,
+    font: &mut Builder,
     sources: Vec<(Tag, Vec<Vec<u8>>)>,
     initial: &BTreeSet<GlyphID>,
     cff_offset: Option<u32>,
@@ -371,7 +372,7 @@ fn strip(
                 }
             })
             .collect();
-        font.set_glyphs(&tag.0, cff_offset, glyphs)?;
+        glyphs::set(font, &tag.0, cff_offset, glyphs)?;
     }
     Ok(())
 }

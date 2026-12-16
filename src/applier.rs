@@ -5,11 +5,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
 
+use opentype::Builder;
 use truetype::Tag;
+use truetype::tables::MaximumProfile;
 use truetype::tape::Read;
 
 use crate::definition::Definition;
-use crate::font::{Font, GLYPH_TAGS};
+use crate::font;
+use crate::glyphs;
 use crate::patch::glyph_keyed::Patches;
 use crate::patch::map::entry;
 use crate::patch::{Format, GlyphKeyed, Map, TableKeyed};
@@ -39,7 +42,7 @@ struct Listing {
 /// single table-keyed patch is applied, if any, and the others are left for the next step, or
 /// else all the glyph-keyed patches are, the first one winning when several carry a glyph.
 pub fn apply(font: &[u8], patches: &[(String, Vec<u8>)]) -> Result<Vec<u8>> {
-    let mut font = Font::read(font)?;
+    let mut font = font::read(font)?;
     // The specification prescribes converting the flavors that tell an incremental font
     // compressed as WOFF2 from a usual one back when extending.
     match &font.version.0 {
@@ -55,19 +58,19 @@ pub fn apply(font: &[u8], patches: &[(String, Vec<u8>)]) -> Result<Vec<u8>> {
             raise!("found a patch incompatible with the font");
         }
         replace_tables(&mut font, &patch)?;
-        return font.write();
+        return font::write(&font);
     }
     let patches = read_glyph_patches(&maps, patches)?;
     let replacements = collect_glyph_replacements(&patches)?;
-    // The specification requires the offset to the charstrings of CFF to be in IFT, and it is
-    // taken from there regardless of the patch map that a patch belongs to.
+    // The specification requires the offset to the character strings of CFF to be in IFT, and it
+    // is taken from there regardless of the patch map that a patch belongs to.
     let cff_offset = maps
         .iter()
         .find(|listing| &listing.tag == b"IFT ")
         .and_then(|listing| listing.map.cff_offset);
     replace_glyphs(&mut font, replacements, cff_offset)?;
     mark_ignored(&mut font, &mut maps, &patches)?;
-    font.write()
+    font::write(&font)
 }
 
 /// Extend a font to cover a subset definition.
@@ -85,7 +88,7 @@ where
     let mut applied = BTreeSet::new();
     let mut invalidating_count = 0;
     loop {
-        let maps = match read_maps(&Font::read(&font)?) {
+        let maps = match read_maps(&font::read(&font)?) {
             Ok(maps) => maps,
             // A font that is fully extended might have no patch map.
             _ if !applied.is_empty() => break,
@@ -126,7 +129,7 @@ where
 /// first. They are to be given to [`apply`] and the selection repeated until it is empty,
 /// which is what [`extend`] does.
 pub fn select(font: &[u8], definition: &Definition) -> Result<Vec<String>> {
-    let maps = read_maps(&Font::read(font)?)?;
+    let maps = read_maps(&font::read(font)?)?;
     Ok(choose(&maps, definition)?
         .into_iter()
         .map(|(url, _)| url)
@@ -209,7 +212,7 @@ fn collect_glyph_replacements(
     for GlyphPatch { patches, .. } in patches {
         for (i, tag) in patches.tags.iter().enumerate() {
             match &tag.0 {
-                tag if GLYPH_TAGS.contains(&tag) => {}
+                tag if glyphs::TAGS.contains(&tag) => {}
                 b"CFF2" => raise!("found a patch for CFF2, which is not supported yet"),
                 // The specification prescribes ignoring other tables.
                 _ => continue,
@@ -228,7 +231,7 @@ fn collect_glyph_replacements(
 }
 
 // Mark the entries that refer to the patches as ignored, and write the patch maps that changed.
-fn mark_ignored(font: &mut Font, maps: &mut [Listing], patches: &[GlyphPatch]) -> Result<()> {
+fn mark_ignored(font: &mut Builder, maps: &mut [Listing], patches: &[GlyphPatch]) -> Result<()> {
     for (index, listing) in maps.iter_mut().enumerate() {
         let mut modified = false;
         for (entry, url) in listing.map.entries.iter_mut().zip(&listing.urls) {
@@ -241,7 +244,7 @@ fn mark_ignored(font: &mut Font, maps: &mut [Listing], patches: &[GlyphPatch]) -
             }
         }
         if modified {
-            font.set(&listing.tag, value::Write::to_bytes(&listing.map)?);
+            font.insert(&listing.tag, value::Write::to_bytes(&listing.map)?);
         }
     }
     Ok(())
@@ -319,10 +322,11 @@ fn read_glyph_patches<'l>(
     Ok(values)
 }
 
-fn read_maps(font: &Font) -> Result<Vec<Listing>> {
+fn read_maps(font: &Builder) -> Result<Vec<Listing>> {
     let mut maps = vec![];
     for tag in [b"IFT ", b"IFTX"] {
-        if let Some(map) = font.take::<Map>(tag)? {
+        if let Some(data) = font.get(tag) {
+            let map: Map = Cursor::new(data).take()?;
             // Only the first URL of an entry is made use of.
             let urls = map.urls()?;
             let urls = urls.into_iter().map(|urls| urls.into_iter().next());
@@ -379,11 +383,11 @@ fn read_table_patch(
 }
 
 fn replace_glyphs(
-    font: &mut Font,
+    font: &mut Builder,
     replacements: BTreeMap<Tag, BTreeMap<u32, Vec<u8>>>,
     cff_offset: Option<u32>,
 ) -> Result<()> {
-    let glyph_count = font.glyph_count()?;
+    let glyph_count = font::read_table::<MaximumProfile>(font)?.glyph_count();
     for (tag, replacements) in replacements {
         if replacements
             .keys()
@@ -394,18 +398,18 @@ fn replace_glyphs(
         if font.get(&tag.0).is_none() {
             raise!("found a patch for a missing table ({tag:?})");
         }
-        let mut glyphs = font.get_glyphs(&tag.0, cff_offset)?;
+        let mut glyphs = glyphs::get(font, &tag.0, cff_offset)?;
         for (glyph_id, data) in replacements {
             glyphs[glyph_id as usize] = data;
         }
-        font.set_glyphs(&tag.0, cff_offset, glyphs)?;
+        glyphs::set(font, &tag.0, cff_offset, glyphs)?;
     }
     Ok(())
 }
 
 // Apply the table patches in their order. When several patches are given for a table, the
 // first one wins. The other tables are kept, and the patch maps are those that result.
-fn replace_tables(font: &mut Font, patch: &TableKeyed) -> Result<()> {
+fn replace_tables(font: &mut Builder, patch: &TableKeyed) -> Result<()> {
     let mut seen = BTreeSet::new();
     let mut changes = Vec::with_capacity(patch.patches.len());
     for patch in patch.patches.iter() {
@@ -417,9 +421,9 @@ fn replace_tables(font: &mut Font, patch: &TableKeyed) -> Result<()> {
     }
     for (tag, data) in changes {
         match data {
-            Some(data) => font.set(&tag.0, data),
+            Some(data) => font.insert(&tag.0, data),
             _ => font.remove(&tag.0),
-        }
+        };
     }
     Ok(())
 }

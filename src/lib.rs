@@ -47,6 +47,7 @@ pub mod template;
 
 mod closure;
 mod font;
+mod glyphs;
 
 pub use bytewise::{Error, Result, tape, value, walue};
 

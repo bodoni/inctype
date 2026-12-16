@@ -1,13 +1,14 @@
 use std::collections::{BTreeSet, HashMap};
 
+use opentype::Builder;
 use opentype::tables::{ColorGlyphs, GlyphSubstitution};
 use truetype::tables::character_mapping::encoding;
-use truetype::tables::{CharacterMapping, GlyphData, GlyphMapping};
+use truetype::tables::{CharacterMapping, FontHeader, GlyphData, GlyphMapping, MaximumProfile};
 use truetype::{GlyphID, Tag};
 
 use crate::Result;
 use crate::definition::{DEFAULT_FEATURE_TAGS, Definition};
-use crate::font::Font;
+use crate::font;
 
 // The tables needed for computing the glyphs of a subset definition.
 pub struct Closure {
@@ -21,10 +22,10 @@ pub struct Closure {
 }
 
 impl Closure {
-    pub fn read(font: &Font) -> Result<Self> {
-        let head = font.font_header()?;
-        let maxp = font.maximum_profile()?;
-        let cmap = match font.take::<CharacterMapping>(b"cmap")? {
+    pub fn read(font: &Builder) -> Result<Self> {
+        let head = font::read_table::<FontHeader>(font)?;
+        let maxp = font::read_table::<MaximumProfile>(font)?;
+        let cmap = match font.take::<CharacterMapping>()? {
             Some(value) => value,
             _ => raise!("found no character-to-glyph mapping"),
         };
@@ -36,17 +37,17 @@ impl Closure {
                 _ => None,
             })
             .unwrap_or_default();
-        let glyf = match font.take_given::<GlyphMapping, _>(b"loca", (&head, &maxp))? {
-            Some(ref loca) => font.take_given::<GlyphData, _>(b"glyf", loca)?,
+        let glyf = match font.take_given::<GlyphMapping, _>((&head, &maxp))? {
+            Some(ref loca) => font.take_given::<GlyphData, _>(loca)?,
             _ => None,
         };
         Ok(Self {
             glyph_count: maxp.glyph_count(),
             mapping: cmap.select()?.mapping::<u32>()?,
             variations,
-            gsub: font.take(b"GSUB")?,
+            gsub: font.take()?,
             feature_tags: DEFAULT_FEATURE_TAGS.into_iter().collect(),
-            colr: font.take(b"COLR")?,
+            colr: font.take()?,
             glyf,
         })
     }

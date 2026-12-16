@@ -7,7 +7,7 @@ use std::io::Cursor;
 use harfrust::{Buffer, Feature, ShapeOptions, ShaperFont};
 use inctype::subsetter::Options;
 use inctype::{Definition, subset};
-use opentype::Font;
+use opentype::Parser;
 use opentype::tables::{ColorGlyphs, GlyphDefinition, GlyphSubstitution};
 use read_fonts::model::Font as OtherFont;
 use read_fonts::model::glyph::outline::{DrawMemory, DrawOptions, PathSink};
@@ -348,7 +348,7 @@ fn draw(font: &OtherFont, glyph_id: u32) -> Outline {
 
 // Add a table to a font.
 fn extend(data: &[u8], tag: &[u8; 4]) -> Vec<u8> {
-    let font = ok!(Font::read(&mut Cursor::new(data)));
+    let font = ok!(Parser::read(&mut Cursor::new(data)));
     let mut tables = font
         .offsets
         .records
@@ -365,7 +365,7 @@ fn extend(data: &[u8], tag: &[u8; 4]) -> Vec<u8> {
 }
 
 fn find<'l>(data: &'l [u8], tag: &[u8; 4]) -> Option<Cursor<&'l [u8]>> {
-    let font = ok!(Font::read(&mut Cursor::new(data)));
+    let font = ok!(Parser::read(&mut Cursor::new(data)));
     font.offsets
         .records
         .iter()

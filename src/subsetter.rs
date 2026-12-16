@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 use std::io::Cursor;
 
+use opentype::Builder;
 use opentype::layout::Class;
 use opentype::postscript::compact1::FontSet;
 use opentype::tables::{
@@ -24,7 +25,8 @@ use truetype::{GlyphID, Tag};
 use crate::Result;
 use crate::closure::Closure;
 use crate::definition::Definition;
-use crate::font::Font;
+use crate::font;
+use crate::glyphs;
 use crate::value::Write;
 
 // The tables that are always dropped, which are the signature, no longer valid, and the tables of
@@ -75,17 +77,23 @@ pub struct Options {
 /// Fonts with `CFF2`, `MATH`, `mort`, or `morx` are rejected, and so are, when renumbering,
 /// those with tables that cannot be rewritten, such as `VORG` and `VVAR`.
 pub fn subset(font: &[u8], definition: &Definition, options: &Options) -> Result<Vec<u8>> {
+    let mut font = font::read(font)?;
+    prune(&mut font, definition, options)?;
+    font::write(&font)
+}
+
+// Subset a font in place.
+pub(crate) fn prune(font: &mut Builder, definition: &Definition, options: &Options) -> Result<()> {
     if !definition.design_space_segments.is_empty() {
         raise!("found a definition with design-space segments, which is not supported yet");
     }
-    let mut font = Font::read(font)?;
     if font.get(b"CFF2").is_some() {
         raise!(
             "found a table that is not supported yet ({:?})",
             Tag(*b"CFF2"),
         );
     }
-    let closure = Closure::read(&font)?;
+    let closure = Closure::read(font)?;
     let glyph_ids = closure.glyphs(definition)?;
     let code_points = definition
         .code_points
@@ -122,27 +130,24 @@ pub fn subset(font: &[u8], definition: &Definition, options: &Options) -> Result
         }
     }
 
-    prune_outlines(&mut font, &mapping, glyph_count, options.renumber)?;
-    prune_characters(&mut font, &mapping, definition, &code_points)?;
-    prune_layout(&mut font, &mapping, options.renumber)?;
-    if let Some(table) = font.take::<PostScript>(b"post")? {
-        font.set(
-            b"post",
-            PostScript::Version3(table.to_version3()).to_bytes()?,
-        );
+    prune_outlines(font, &mapping, glyph_count, options.renumber)?;
+    prune_characters(font, &mapping, definition, &code_points)?;
+    prune_layout(font, &mapping, options.renumber)?;
+    if let Some(table) = font.take::<PostScript>()? {
+        font.set(&PostScript::Version3(table.to_version3()))?;
     }
-    font.write()
+    Ok(())
 }
 
 // Reduce the character-to-glyph mapping to the code points of the definition whose glyphs are
 // kept, and the ranges of characters to those code points.
 fn prune_characters(
-    font: &mut Font,
+    font: &mut Builder,
     mapping: &Mapping,
     definition: &Definition,
     code_points: &BTreeSet<u32>,
 ) -> Result<()> {
-    let mut table = match font.take::<CharacterMapping>(b"cmap")? {
+    let mut table = match font.take::<CharacterMapping>()? {
         Some(value) => value,
         _ => raise!("found no character-to-glyph mapping"),
     };
@@ -199,28 +204,28 @@ fn prune_characters(
         Ok(value) => value,
         _ => raise!("found too many character-to-glyph encodings"),
     };
-    font.set(b"cmap", table.to_bytes()?);
+    font.set(&table)?;
 
-    if let Some(mut table) = font.take::<WindowsMetrics>(b"OS/2")? {
+    if let Some(mut table) = font.take::<WindowsMetrics>()? {
         table.prune(code_points.iter().copied());
-        font.set(b"OS/2", table.to_bytes()?);
+        font.set(&table)?;
     }
     Ok(())
 }
 
 // Reduce the layout tables to the glyphs kept.
-fn prune_layout(font: &mut Font, mapping: &Mapping, renumber: bool) -> Result<()> {
-    if let Some(mut table) = font.take::<GlyphSubstitution>(b"GSUB")? {
+fn prune_layout(font: &mut Builder, mapping: &Mapping, renumber: bool) -> Result<()> {
+    if let Some(mut table) = font.take::<GlyphSubstitution>()? {
         table.remap(mapping);
-        font.set(b"GSUB", table.to_bytes()?);
+        font.set(&table)?;
     }
-    let mut positioning = font.take::<GlyphPositioning>(b"GPOS")?;
+    let mut positioning = font.take::<GlyphPositioning>()?;
     if let Some(table) = positioning.as_mut() {
         table.remap(mapping);
     }
     // The delta sets of the definitions that are no longer referred to are dropped, and the
     // references of the positioning are renumbered.
-    if let Some(mut table) = font.take::<GlyphDefinition>(b"GDEF")? {
+    if let Some(mut table) = font.take::<GlyphDefinition>()? {
         let classified = table.glyph_class().is_some();
         table.remap(mapping);
         // Without the glyph classes, shapers derive them from the characters, which is not the
@@ -234,12 +239,12 @@ fn prune_layout(font: &mut Font, mapping: &Mapping, renumber: bool) -> Result<()
             *classes = Some(Class::from_classes([]).into());
         }
         table.prune_variations(positioning.as_mut());
-        font.set(b"GDEF", table.to_bytes()?);
+        font.set(&table)?;
     }
     if let Some(table) = positioning {
-        font.set(b"GPOS", table.to_bytes()?);
+        font.set(&table)?;
     }
-    if let Some(mut table) = font.take::<Kerning>(b"kern")? {
+    if let Some(mut table) = font.take::<Kerning>()? {
         // The subtables in other formats are not parsed and would be dropped.
         if renumber
             && table
@@ -257,12 +262,12 @@ fn prune_layout(font: &mut Font, mapping: &Mapping, renumber: bool) -> Result<()
                 Ok(value) => value,
                 _ => raise!("found too many kerning subtables"),
             };
-            font.set(b"kern", table.to_bytes()?);
+            font.set(&table)?;
         }
     }
-    if let Some(mut table) = font.take::<ColorGlyphs>(b"COLR")? {
+    if let Some(mut table) = font.take::<ColorGlyphs>()? {
         table.remap(mapping);
-        font.set(b"COLR", table.to_bytes()?);
+        font.set(&table)?;
     }
     Ok(())
 }
@@ -270,16 +275,16 @@ fn prune_layout(font: &mut Font, mapping: &Mapping, renumber: bool) -> Result<()
 // Empty the glyphs that are not kept or, when renumbering, remove them and rewrite the tables
 // indexed by glyph.
 fn prune_outlines(
-    font: &mut Font,
+    font: &mut Builder,
     mapping: &Mapping,
     glyph_count: usize,
     renumber: bool,
 ) -> Result<()> {
     let glyf = match font.get(b"glyf") {
-        Some(_) => Some(font.get_glyphs(b"glyf", None)?),
+        Some(_) => Some(glyphs::get(font, b"glyf", None)?),
         _ => None,
     };
-    let gvar = font.take::<GlyphVariations>(b"gvar")?;
+    let gvar = font.take::<GlyphVariations>()?;
     // The vertical header and metrics have the layouts of the horizontal ones, except for the
     // version of the header, which is set aside.
     let mut metrics = vec![];
@@ -299,21 +304,22 @@ fn prune_outlines(
         let version = [data[0], data[1], data[2], data[3]];
         data[..4].copy_from_slice(&[0, 1, 0, 0]);
         let header: HorizontalHeader = Cursor::new(&data).take()?;
-        let profile = font.maximum_profile()?;
-        if let Some(table) = font.take_given::<HorizontalMetrics, _>(tag, (&header, &profile))? {
+        let profile = font::read_table::<MaximumProfile>(font)?;
+        if let Some(data) = font.get(tag) {
+            let table: HorizontalMetrics = Cursor::new(data).take_given((&header, &profile))?;
             metrics.push((header_tag, tag, version, header, table));
         }
     }
 
     if renumber {
         // The maximum profile goes first, as the glyphs are checked against it.
-        if let Some(mut table) = font.take::<MaximumProfile>(b"maxp")? {
+        if let Some(mut table) = font.take::<MaximumProfile>()? {
             table.remap(mapping);
-            font.set(b"maxp", table.to_bytes()?);
+            font.set(&table)?;
         }
-        if let Some(mut table) = font.take::<HorizontalMetricsVariations>(b"HVAR")? {
+        if let Some(mut table) = font.take::<HorizontalMetricsVariations>()? {
             remap_variations(&mut table, mapping)?;
-            font.set(b"HVAR", table.to_bytes()?);
+            font.set(&table)?;
         }
     }
     // The metrics of the glyphs that are not kept are zeroed if the identifiers are kept, in which
@@ -327,8 +333,8 @@ fn prune_outlines(
         header.horizontal_metric_count = table.records.len() as u16;
         let mut data = header.to_bytes()?;
         data[..4].copy_from_slice(&version);
-        font.set(header_tag, data);
-        font.set(tag, table.to_bytes()?);
+        font.insert(header_tag, data);
+        font.insert(tag, table.to_bytes()?);
     }
     if let Some(glyphs) = glyf {
         let glyphs = if renumber {
@@ -336,7 +342,7 @@ fn prune_outlines(
         } else {
             keep(glyphs, mapping)
         };
-        font.set_glyphs(b"glyf", None, glyphs)?;
+        glyphs::set(font, b"glyf", None, glyphs)?;
     }
     if let Some(mut table) = gvar {
         if renumber {
@@ -344,10 +350,9 @@ fn prune_outlines(
         } else {
             table.data = keep(std::mem::take(&mut table.data), mapping);
         }
-        font.set(b"gvar", table.to_bytes()?);
+        font.set(&table)?;
     }
-    if let Some(data) = font.get(b"CFF ") {
-        let mut table: FontSet = Cursor::new(data).take()?;
+    if let Some(mut table) = font.take::<FontSet>()? {
         // The number of glyphs follows from the largest identifier. In order to keep it with the
         // identifiers kept, the last glyph is kept as well and emptied afterward if needed.
         let last = glyph_count.saturating_sub(1) as GlyphID;
@@ -362,7 +367,7 @@ fn prune_outlines(
         {
             *value = vec![0x0e];
         }
-        font.set(b"CFF ", table.to_bytes()?);
+        font.set(&table)?;
     }
     Ok(())
 }

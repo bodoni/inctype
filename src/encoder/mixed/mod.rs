@@ -1,14 +1,15 @@
 //! The encoder with both glyph-keyed and table-keyed patches.
 
+use opentype::Builder;
 use truetype::Tag;
 
 use super::state::{chain, plan};
 use super::{Encoding, derive_compatibility_id, glyph_keyed, table_keyed};
 use crate::Result;
 use crate::definition::Definition;
-use crate::font::Font;
+use crate::font;
 use crate::patch::{Format, Map};
-use crate::subsetter::{self, subset};
+use crate::subsetter::{self, prune};
 use crate::value::Write;
 
 /// Options of the encoder that are specific to both glyph-keyed and table-keyed patches.
@@ -54,7 +55,7 @@ pub(crate) fn encode(
     options: &super::Options,
     specific: &Options,
 ) -> Result<Encoding> {
-    let original = Font::read(data)?;
+    let original = font::read(data)?;
     let states = plan(&original, options, specific.table_keyed.segments_per_patch)?;
     // The outlines that no segment asks for stay in the initial font unless the code points
     // that neither the base nor the segments have get a segment of their own.
@@ -96,14 +97,14 @@ pub(crate) fn encode(
     let mut fixed = font.tables;
     fixed.retain(|(tag, _)| FIXED_TAGS.iter().any(|other| tag == *other));
     fixed.push((Tag(*b"IFTX"), glyphs.to_bytes()?));
-    // The specification requires the offset to the charstrings of CFF to be in IFT.
-    let compose = |mut state: Font, mut map: Map| -> Result<Font> {
+    // The specification requires the offset to the character strings of CFF to be in IFT.
+    let compose = |mut state: Builder, mut map: Map| -> Result<Builder> {
         map.cff_offset = glyphs.cff_offset;
         state
             .tables
             .retain(|(tag, _)| fixed.iter().all(|(other, _)| other != tag));
         state.tables.extend(fixed.iter().cloned());
-        state.set(b"IFT ", map.to_bytes()?);
+        state.insert(b"IFT ", map.to_bytes()?);
         Ok(state)
     };
 
@@ -121,14 +122,15 @@ pub(crate) fn encode(
         Format::TableKeyedPartial,
         options,
         |state, map| {
-            let subset = subset(
-                data,
+            let mut font = original.clone();
+            prune(
+                &mut font,
                 &state.definition,
                 &subsetter::Options { renumber: false },
             )?;
-            compose(Font::read(&subset)?, map)
+            compose(font, map)
         },
-        |map| compose(original, map),
+        |map| compose(original.clone(), map),
     )?;
     patches.extend(others);
     Ok(Encoding { font, patches })

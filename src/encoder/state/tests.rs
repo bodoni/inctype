@@ -1,8 +1,8 @@
 use std::io::Cursor;
 
+use opentype::Builder;
 use truetype::Tag;
 
-use crate::font::Font;
 use crate::patch::TableKeyed;
 use crate::tape::Read;
 
@@ -10,14 +10,14 @@ macro_rules! ok(($result:expr) => ($result.unwrap()));
 
 #[test]
 fn create_patch() {
-    let font = |header: &[u8], other: &[u8]| Font {
+    let font = |header: &[u8], other: &[u8]| Builder {
         version: Tag(*b"OTTO"),
         tables: vec![
             (Tag(*b"head"), header.to_vec()),
             (Tag(*b"name"), other.to_vec()),
         ],
     };
-    let patches = |current: &Font, new: &Font| {
+    let patches = |current: &Builder, new: &Builder| {
         let data = ok!(super::create_patch([0; 4], current, new, 11));
         let table: TableKeyed = ok!(Cursor::new(data).take());
         table
