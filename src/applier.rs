@@ -40,7 +40,8 @@ struct Listing {
 /// else all the glyph-keyed patches are, the first one winning when several carry a glyph.
 pub fn apply(font: &[u8], patches: &[(String, Vec<u8>)]) -> Result<Vec<u8>> {
     let mut font = Font::read(font)?;
-    // The specification prescribes converting the flavors used for WOFF2 back.
+    // The specification prescribes converting the flavors that tell an incremental font
+    // compressed as WOFF2 from a usual one back when extending.
     match &font.version.0 {
         b"IFTT" => font.version = Tag([0, 1, 0, 0]),
         b"IFTO" => font.version = Tag(*b"OTTO"),

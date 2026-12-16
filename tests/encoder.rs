@@ -721,3 +721,51 @@ fn flatten_subroutines() {
     // The initial font is smaller without the subroutines.
     assert!(sizes[0] < sizes[2]);
 }
+
+#[test]
+fn flavors() {
+    // The initial font is marked as an incremental one only when asked for.
+    for (fixture, flavor, version) in [
+        (Fixture::Gingham, b"IFTT", [0, 1, 0, 0]),
+        (Fixture::SourceSerifPro, b"IFTO", *b"OTTO"),
+    ] {
+        let data = fixture.data();
+        for mode in [
+            Mode::GlyphKeyed(Default::default()),
+            Mode::TableKeyed(Default::default()),
+            Mode::Mixed(Default::default()),
+        ] {
+            let options = Options {
+                mode,
+                ..segment(&data, 20)
+            };
+            let encoding = ok!(encode(&data, &options));
+            assert_eq!(encoding.font[..4], version);
+            let marked = ok!(encode(
+                &data,
+                &Options {
+                    mark: true,
+                    ..options.clone()
+                }
+            ))
+            .font;
+            assert_eq!(marked[..4], *flavor);
+            assert!(marked[4..] == encoding.font[4..]);
+
+            let definition = options.segments[0].clone();
+            assert_eq!(
+                ok!(select(&marked, &definition)),
+                ok!(select(&encoding.font, &definition)),
+            );
+            let fetch = |url: &str| {
+                Ok(ok!(encoding.patches.iter().find(|(other, _)| other == url))
+                    .1
+                    .clone())
+            };
+            // The usual version is back once extended.
+            let one = ok!(extend(&marked, &definition, fetch));
+            let other = ok!(extend(&encoding.font, &definition, fetch));
+            assert!(one == other);
+        }
+    }
+}

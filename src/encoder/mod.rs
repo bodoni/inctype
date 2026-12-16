@@ -62,6 +62,13 @@ pub struct Options {
     /// The quality of compression from 0, which is the fastest, to 11, which gives the smallest
     /// patches and is the default.
     pub quality: u32,
+    /// Whether the initial font is marked as an incremental one, with its version being `IFTT`
+    /// instead of `0x00010000` or `IFTO` instead of `OTTO`, which defaults to false. It is
+    /// what the draft of the specification suggests for the flavor when compressing as WOFF2,
+    /// and it makes the font unreadable as a usual one.
+    ///
+    /// TODO: Change the default once the marking is published and clients read such fonts.
+    pub mark: bool,
 }
 
 /// Encode a font.
@@ -92,11 +99,19 @@ pub fn encode(font: &[u8], options: &Options) -> Result<Encoding> {
             .retain(|tag| !options.base.feature_tags.contains(tag));
     }
     let options = &options;
-    match options.mode {
-        Mode::GlyphKeyed(ref specific) => glyph_keyed::encode(font, options, specific),
-        Mode::TableKeyed(ref specific) => table_keyed::encode(font, options, specific),
-        Mode::Mixed(ref specific) => mixed::encode(font, options, specific),
+    let mut encoding = match options.mode {
+        Mode::GlyphKeyed(ref specific) => glyph_keyed::encode(font, options, specific)?,
+        Mode::TableKeyed(ref specific) => table_keyed::encode(font, options, specific)?,
+        Mode::Mixed(ref specific) => mixed::encode(font, options, specific)?,
+    };
+    if options.mark {
+        match encoding.font.get_mut(..4) {
+            Some(version) if version == [0, 1, 0, 0] => version.copy_from_slice(b"IFTT"),
+            Some(version) if version == b"OTTO" => version.copy_from_slice(b"IFTO"),
+            _ => raise!("found a font that cannot be marked as an incremental one"),
+        }
     }
+    Ok(encoding)
 }
 
 impl Default for Mode {
@@ -118,6 +133,7 @@ impl Default for Options {
                 template::Operation::Literal(".ift".into()),
             ]),
             quality: 11,
+            mark: false,
         }
     }
 }

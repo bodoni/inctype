@@ -23,17 +23,37 @@ pub struct Font {
 
 impl Font {
     pub fn read(data: &[u8]) -> Result<Self> {
+        // The flavors that tell an incremental font compressed as WOFF2 from a usual one stand
+        // for the usual versions, and the table directory is read as if it had those.
+        let flavor = match data.get(..4) {
+            Some(b"IFTT") => Some((*b"IFTT", [0, 1, 0, 0])),
+            Some(b"IFTO") => Some((*b"IFTO", *b"OTTO")),
+            _ => None,
+        };
         let mut tape = Cursor::new(data);
-        let font = opentype::Font::read(&mut tape)?;
+        let (version, font) = match flavor {
+            Some((flavor, version)) => {
+                let count = data
+                    .get(4..6)
+                    .map_or(0, |data| u16::from_be_bytes([data[0], data[1]]));
+                let mut directory = data[..data.len().min(12 + 16 * count as usize)].to_vec();
+                directory[..4].copy_from_slice(&version);
+                (
+                    Tag(flavor),
+                    opentype::Font::read(&mut Cursor::new(directory))?,
+                )
+            }
+            _ => {
+                let font = opentype::Font::read(&mut tape)?;
+                (Tag::from(font.offsets.version), font)
+            }
+        };
         let mut tables = Vec::with_capacity(font.offsets.records.len());
         for record in font.offsets.records.iter() {
             tape.jump(record.offset as u64)?;
             tables.push((record.tag, tape.take_bytes(record.size as usize)?));
         }
-        Ok(Self {
-            version: Tag::from(font.offsets.version),
-            tables,
-        })
+        Ok(Self { version, tables })
     }
 
     #[inline]
