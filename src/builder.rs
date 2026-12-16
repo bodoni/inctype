@@ -55,6 +55,6 @@ where
 // Write a font.
 pub fn write(font: &Builder) -> Result<Vec<u8>> {
     let mut tape = Cursor::new(vec![]);
-    font.build(&mut tape)?;
+    font.write(&mut tape)?;
     Ok(tape.into_inner())
 }
