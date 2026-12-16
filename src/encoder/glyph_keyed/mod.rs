@@ -9,9 +9,9 @@ use truetype::{GlyphID, Tag, u24};
 
 use super::{Encoding, create_entry, derive_compatibility_id};
 use crate::Result;
+use crate::builder;
 use crate::closure::Closure;
 use crate::definition::Definition;
-use crate::font;
 use crate::glyphs;
 use crate::patch::glyph_keyed::Patches;
 use crate::patch::map::entry;
@@ -70,7 +70,7 @@ pub(crate) fn prepare(font: &[u8], options: &super::Options, specific: &Options)
         );
     }
     let compatibility_id = derive_compatibility_id(font, options);
-    let mut font = font::read(font)?;
+    let mut font = builder::read(font)?;
     let closure = Closure::read(&font)?;
     let mut segments = segments.to_vec();
     if specific.feature_segments {
@@ -152,7 +152,7 @@ impl Parts {
             .tables
             .insert(0, (Tag(*b"IFT "), self.map.to_bytes()?));
         Ok(Encoding {
-            font: font::write(&self.font)?,
+            font: builder::write(&self.font)?,
             patches: self.patches,
         })
     }

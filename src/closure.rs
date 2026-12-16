@@ -7,8 +7,8 @@ use truetype::tables::{CharacterMapping, FontHeader, GlyphData, GlyphMapping, Ma
 use truetype::{GlyphID, Tag};
 
 use crate::Result;
+use crate::builder;
 use crate::definition::{DEFAULT_FEATURE_TAGS, Definition};
-use crate::font;
 
 // The tables needed for computing the glyphs of a subset definition.
 pub struct Closure {
@@ -23,8 +23,8 @@ pub struct Closure {
 
 impl Closure {
     pub fn read(font: &Builder) -> Result<Self> {
-        let head = font::take::<FontHeader>(font)?;
-        let maxp = font::take::<MaximumProfile>(font)?;
+        let head = builder::take::<FontHeader>(font)?;
+        let maxp = builder::take::<MaximumProfile>(font)?;
         let cmap = match font.take::<CharacterMapping>()? {
             Some(value) => value,
             _ => raise!("found no character-to-glyph mapping"),

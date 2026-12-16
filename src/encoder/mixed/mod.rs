@@ -6,8 +6,8 @@ use truetype::Tag;
 use super::state::{chain, plan};
 use super::{Encoding, derive_compatibility_id, glyph_keyed, table_keyed};
 use crate::Result;
+use crate::builder;
 use crate::definition::Definition;
-use crate::font;
 use crate::patch::{Format, Map};
 use crate::subsetter::{self, prune};
 use crate::value::Write;
@@ -55,7 +55,7 @@ pub(crate) fn encode(
     options: &super::Options,
     specific: &Options,
 ) -> Result<Encoding> {
-    let original = font::read(data)?;
+    let original = builder::read(data)?;
     let states = plan(&original, options, specific.table_keyed.segments_per_patch)?;
     // The outlines that no segment asks for stay in the initial font unless the code points
     // that neither the base nor the segments have get a segment of their own.

@@ -41,6 +41,17 @@ where
     }
 }
 
+// Read a table that has to be present given a parameter.
+pub fn take_given<T, U>(font: &Builder, parameter: U) -> Result<T>
+where
+    T: Table + crate::walue::Read<U>,
+{
+    match font.take_given::<T, U>(parameter)? {
+        Some(table) => Ok(table),
+        _ => raise!("found no table ({:?})", T::tag()),
+    }
+}
+
 // Write a font.
 pub fn write(font: &Builder) -> Result<Vec<u8>> {
     let mut tape = Cursor::new(vec![]);

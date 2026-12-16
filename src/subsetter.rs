@@ -23,9 +23,9 @@ use truetype::tape::Read;
 use truetype::{GlyphID, Tag};
 
 use crate::Result;
+use crate::builder;
 use crate::closure::Closure;
 use crate::definition::Definition;
-use crate::font;
 use crate::glyphs;
 use crate::value::Write;
 
@@ -77,9 +77,9 @@ pub struct Options {
 /// Fonts with `CFF2`, `MATH`, `mort`, or `morx` are rejected, and so are, when renumbering,
 /// those with tables that cannot be rewritten, such as `VORG` and `VVAR`.
 pub fn subset(font: &[u8], definition: &Definition, options: &Options) -> Result<Vec<u8>> {
-    let mut font = font::read(font)?;
+    let mut font = builder::read(font)?;
     prune(&mut font, definition, options)?;
-    font::write(&font)
+    builder::write(&font)
 }
 
 // Subset a font in place.
@@ -304,7 +304,7 @@ fn prune_outlines(
         let version = [data[0], data[1], data[2], data[3]];
         data[..4].copy_from_slice(&[0, 1, 0, 0]);
         let header: HorizontalHeader = Cursor::new(&data).take()?;
-        let profile = font::take::<MaximumProfile>(font)?;
+        let profile = builder::take::<MaximumProfile>(font)?;
         if let Some(data) = font.get(tag) {
             let table: HorizontalMetrics = Cursor::new(data).take_given((&header, &profile))?;
             metrics.push((header_tag, tag, version, header, table));

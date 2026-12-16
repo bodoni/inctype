@@ -6,7 +6,7 @@ use opentype::postscript::compact1::FontSet;
 use super::state::{chain, plan};
 use super::{Encoding, derive_compatibility_id};
 use crate::Result;
-use crate::font;
+use crate::builder;
 use crate::patch::Format;
 use crate::subsetter::{self, prune};
 use crate::value::Write;
@@ -37,7 +37,7 @@ pub(crate) fn encode(
     options: &super::Options,
     specific: &Options,
 ) -> Result<Encoding> {
-    let mut original = font::read(data)?;
+    let mut original = builder::read(data)?;
     let states = plan(&original, options, specific.segments_per_patch)?;
     // There is nothing to load when the base covers the font.
     if states.is_empty() {

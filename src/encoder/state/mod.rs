@@ -10,9 +10,9 @@ use truetype::u24;
 
 use super::{Encoding, create_entry};
 use crate::Result;
+use crate::builder;
 use crate::closure::Closure;
 use crate::definition::Definition;
-use crate::font;
 use crate::patch::map::entry;
 use crate::patch::{Format, Map, TableKeyed};
 use crate::value::Write;
@@ -52,7 +52,7 @@ where
         fonts.push(create(state, map)?);
     }
     let initial = match fonts.first() {
-        Some(font) => font::write(font)?,
+        Some(font) => builder::write(font)?,
         _ => raise!("found no states"),
     };
     // The final font needs nothing, and hence its patch map has no entries.

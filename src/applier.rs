@@ -10,8 +10,8 @@ use truetype::Tag;
 use truetype::tables::MaximumProfile;
 use truetype::tape::Read;
 
+use crate::builder;
 use crate::definition::Definition;
-use crate::font;
 use crate::glyphs;
 use crate::patch::glyph_keyed::Patches;
 use crate::patch::map::entry;
@@ -42,7 +42,7 @@ struct Listing {
 /// single table-keyed patch is applied, if any, and the others are left for the next step, or
 /// else all the glyph-keyed patches are, the first one winning when several carry a glyph.
 pub fn apply(font: &[u8], patches: &[(String, Vec<u8>)]) -> Result<Vec<u8>> {
-    let mut font = font::read(font)?;
+    let mut font = builder::read(font)?;
     // The specification prescribes converting the flavors that tell an incremental font
     // compressed as WOFF2 from a usual one back when extending.
     match &font.version.0 {
@@ -58,7 +58,7 @@ pub fn apply(font: &[u8], patches: &[(String, Vec<u8>)]) -> Result<Vec<u8>> {
             raise!("found a patch incompatible with the font");
         }
         replace_tables(&mut font, &patch)?;
-        return font::write(&font);
+        return builder::write(&font);
     }
     let patches = read_glyph_patches(&maps, patches)?;
     let replacements = collect_glyph_replacements(&patches)?;
@@ -70,7 +70,7 @@ pub fn apply(font: &[u8], patches: &[(String, Vec<u8>)]) -> Result<Vec<u8>> {
         .and_then(|listing| listing.map.cff_offset);
     replace_glyphs(&mut font, replacements, cff_offset)?;
     mark_ignored(&mut font, &mut maps, &patches)?;
-    font::write(&font)
+    builder::write(&font)
 }
 
 /// Extend a font to cover a subset definition.
@@ -88,7 +88,7 @@ where
     let mut applied = BTreeSet::new();
     let mut invalidating_count = 0;
     loop {
-        let maps = match read_maps(&font::read(&font)?) {
+        let maps = match read_maps(&builder::read(&font)?) {
             Ok(maps) => maps,
             // A font that is fully extended might have no patch map.
             _ if !applied.is_empty() => break,
@@ -129,7 +129,7 @@ where
 /// first. They are to be given to [`apply`] and the selection repeated until it is empty,
 /// which is what [`extend`] does.
 pub fn select(font: &[u8], definition: &Definition) -> Result<Vec<String>> {
-    let maps = read_maps(&font::read(font)?)?;
+    let maps = read_maps(&builder::read(font)?)?;
     Ok(choose(&maps, definition)?
         .into_iter()
         .map(|(url, _)| url)
@@ -387,7 +387,7 @@ fn replace_glyphs(
     replacements: BTreeMap<Tag, BTreeMap<u32, Vec<u8>>>,
     cff_offset: Option<u32>,
 ) -> Result<()> {
-    let glyph_count = font::take::<MaximumProfile>(font)?.glyph_count();
+    let glyph_count = builder::take::<MaximumProfile>(font)?.glyph_count();
     for (tag, replacements) in replacements {
         if replacements
             .keys()

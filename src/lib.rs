@@ -45,8 +45,8 @@ pub mod set;
 pub mod subsetter;
 pub mod template;
 
+mod builder;
 mod closure;
-mod font;
 mod glyphs;
 
 pub use bytewise::{Error, Result, tape, value, walue};

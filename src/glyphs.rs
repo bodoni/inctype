@@ -11,7 +11,7 @@ use truetype::tables::{FontHeader, GlyphMapping, MaximumProfile};
 use truetype::tape::Read;
 
 use crate::Result;
-use crate::font;
+use crate::builder;
 use crate::value::Write;
 
 // The tables in the order of their tags, which is the order required in patches.
@@ -24,12 +24,9 @@ pub fn get(font: &Builder, tag: &[u8; 4], cff_offset: Option<u32>) -> Result<Vec
     let glyphs = match tag {
         b"CFF " => read_character_strings(data, cff_offset)?.1.data,
         b"glyf" => {
-            let head = font::take::<FontHeader>(font)?;
-            let maxp = font::take::<MaximumProfile>(font)?;
-            let loca = match font.take_given::<GlyphMapping, _>((&head, &maxp))? {
-                Some(value) => value,
-                _ => raise!("found no glyph-to-location mapping"),
-            };
+            let head = builder::take::<FontHeader>(font)?;
+            let maxp = builder::take::<MaximumProfile>(font)?;
+            let loca = builder::take_given::<GlyphMapping, _>(font, (&head, &maxp))?;
             glyph_data::split(data, &loca)?
                 .into_iter()
                 .map(<[u8]>::to_vec)
@@ -38,7 +35,7 @@ pub fn get(font: &Builder, tag: &[u8; 4], cff_offset: Option<u32>) -> Result<Vec
         b"gvar" => Cursor::new(data).take::<GlyphVariations>()?.data,
         _ => raise!("found a table without glyph data ({:?})", Tag(*tag)),
     };
-    if glyphs.len() != font::take::<MaximumProfile>(font)?.glyph_count() {
+    if glyphs.len() != builder::take::<MaximumProfile>(font)?.glyph_count() {
         raise!(
             "found a table inconsistent with the maximum profile ({:?})",
             Tag(*tag),
@@ -55,7 +52,7 @@ pub fn set(
     cff_offset: Option<u32>,
     glyphs: Vec<Vec<u8>>,
 ) -> Result<()> {
-    if glyphs.len() != font::take::<MaximumProfile>(font)?.glyph_count() {
+    if glyphs.len() != builder::take::<MaximumProfile>(font)?.glyph_count() {
         raise!(
             "found glyph data inconsistent with the maximum profile ({:?})",
             Tag(*tag),
@@ -71,7 +68,7 @@ pub fn set(
             font.insert(tag, table);
         }
         b"glyf" => {
-            let (glyf, loca) = glyph_data::join(&font::take::<FontHeader>(font)?, glyphs)?;
+            let (glyf, loca) = glyph_data::join(&builder::take::<FontHeader>(font)?, glyphs)?;
             font.insert(b"glyf", glyf);
             font.set(&loca)?;
         }
