@@ -1,6 +1,6 @@
 #![allow(dead_code, unused_macros)]
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
 
 use incremental_font_transfer::patchmap::{
@@ -15,10 +15,10 @@ use opentype::postscript::compact1::FontSet;
 use opentype::tables::GlyphVariations;
 use read_fonts::FontRef;
 use read_fonts::collections::IntSet;
-use truetype::Tag;
 use truetype::tables::glyph_data;
 use truetype::tables::{CharacterMapping, FontHeader, GlyphMapping, MaximumProfile};
 use truetype::tape::Read;
+use truetype::{GlyphID, Tag};
 
 macro_rules! ok(($result:expr) => ($result.unwrap()));
 
@@ -167,6 +167,16 @@ impl Glyphs {
     }
 }
 
+// Add a table to a font, replacing the one with the same tag, if present.
+pub fn extend(data: &[u8], tag: &[u8; 4], table: Vec<u8>) -> Vec<u8> {
+    let mut tables = tables(data);
+    tables.retain(|(other, _)| other != tag);
+    tables.push((Tag(*tag), table));
+    let mut tape = Cursor::new(vec![]);
+    ok!(truetype::write(&mut tape, Tag([0, 1, 0, 0]), tables));
+    tape.into_inner()
+}
+
 // Return a table of a font, if present.
 pub fn get<'l>(data: &'l [u8], tag: &[u8; 4]) -> Option<&'l [u8]> {
     let font = ok!(Parser::read(&mut Cursor::new(data)));
@@ -175,6 +185,19 @@ pub fn get<'l>(data: &'l [u8], tag: &[u8; 4]) -> Option<&'l [u8]> {
         .iter()
         .find(|record| record.tag == Tag(*tag))
         .map(|record| &data[record.offset as usize..(record.offset + record.size) as usize])
+}
+
+// Return the number of glyphs of a font.
+pub fn glyph_count(data: &[u8]) -> usize {
+    take::<MaximumProfile>(data, b"maxp").glyph_count()
+}
+
+// Return the glyphs of the code points of a font.
+pub fn mapping(data: &[u8]) -> BTreeMap<u32, GlyphID> {
+    let table: CharacterMapping = take(data, b"cmap");
+    ok!(ok!(table.select()).mapping::<u32>())
+        .into_iter()
+        .collect()
 }
 
 // Return options with the code points of a font split into a base and segments of a given size.
@@ -204,4 +227,9 @@ pub fn segment(data: &[u8], size: usize) -> Options {
 // Return a table of a font.
 pub fn table<'l>(data: &'l [u8], tag: &[u8; 4]) -> &'l [u8] {
     ok!(get(data, tag))
+}
+
+// Read a table of a font.
+pub fn take<T: opentype::value::Read>(data: &[u8], tag: &[u8; 4]) -> T {
+    ok!(T::read(&mut Cursor::new(table(data, tag))))
 }
