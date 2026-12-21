@@ -3,15 +3,16 @@
 use std::collections::BTreeSet;
 use std::io::Cursor;
 
+use bytewise::offset::Offset32;
 use opentype::Builder;
 use opentype::layout::Class;
 use opentype::postscript::compact1::FontSet;
 use opentype::tables::{
     ColorGlyphs, GlyphDefinition, GlyphPositioning, GlyphSubstitution, GlyphVariations,
-    HorizontalMetricsVariations,
+    HorizontalMetricsVariations, VerticalMetricsVariations,
 };
 use opentype::variations::index::Map;
-use opentype::variations::item::NO_VARIATION;
+use opentype::variations::item::{NO_VARIATION, Store};
 use truetype::glyph::{Mapping, Remap};
 use truetype::tables::character_mapping::encoding::{self, Format4, Format12, Format14};
 use truetype::tables::{
@@ -54,9 +55,9 @@ const KEPT_TAGS: [&[u8; 4]; 21] = [
 ];
 
 // The tables that are rewritten when the glyphs are renumbered.
-const REWRITTEN_TAGS: [&[u8; 4]; 18] = [
-    b"CFF ", b"COLR", b"GDEF", b"GPOS", b"GSUB", b"HVAR", b"OS/2", b"cmap", b"glyf", b"gvar",
-    b"hhea", b"hmtx", b"kern", b"loca", b"maxp", b"post", b"vhea", b"vmtx",
+const REWRITTEN_TAGS: [&[u8; 4]; 19] = [
+    b"CFF ", b"COLR", b"GDEF", b"GPOS", b"GSUB", b"HVAR", b"OS/2", b"VVAR", b"cmap", b"glyf",
+    b"gvar", b"hhea", b"hmtx", b"kern", b"loca", b"maxp", b"post", b"vhea", b"vmtx",
 ];
 
 /// Options of the subsetter.
@@ -75,7 +76,7 @@ pub struct Options {
 /// emptied or, when renumbering, removed, and the tables are reduced accordingly.
 ///
 /// Fonts with `CFF2`, `MATH`, `mort`, or `morx` are rejected, and so are, when renumbering,
-/// those with tables that cannot be rewritten, such as `VORG` and `VVAR`.
+/// those with tables that cannot be rewritten, such as `VORG`.
 pub fn subset(font: &[u8], definition: &Definition, options: &Options) -> Result<Vec<u8>> {
     let mut font = builder::read(font)?;
     prune(&mut font, definition, options)?;
@@ -321,7 +322,28 @@ fn prune_outlines(
             font.set(&table)?;
         }
         if let Some(mut table) = font.take::<HorizontalMetricsVariations>()? {
-            remap_variations(&mut table, mapping)?;
+            remap_variations(
+                &mut table.variations,
+                &mut table.advance_width_map,
+                &mut [
+                    &mut table.left_side_bearing_map,
+                    &mut table.right_side_bearing_map,
+                ],
+                mapping,
+            )?;
+            font.set(&table)?;
+        }
+        if let Some(mut table) = font.take::<VerticalMetricsVariations>()? {
+            remap_variations(
+                &mut table.variations,
+                &mut table.advance_height_map,
+                &mut [
+                    &mut table.top_side_bearing_map,
+                    &mut table.bottom_side_bearing_map,
+                    &mut table.vertical_origin_map,
+                ],
+                mapping,
+            )?;
             font.set(&table)?;
         }
     }
@@ -399,10 +421,15 @@ fn create_map(indices: &[(u16, u16)]) -> Result<Map> {
     })
 }
 
-// Rewrite the variations of horizontal metrics for renumbered glyphs, dropping the delta sets of
-// the other glyphs. The advance widths get a map, since without one, the delta sets are indexed
-// by glyph.
-fn remap_variations(table: &mut HorizontalMetricsVariations, mapping: &Mapping) -> Result<()> {
+// Rewrite the variations of horizontal or vertical metrics for renumbered glyphs, dropping the
+// delta sets of the other glyphs. The advances get a map, since without one, the delta sets are
+// indexed by glyph, and the other maps are rewritten when present.
+fn remap_variations(
+    variations: &mut Store,
+    advance_map: &mut Option<Offset32<Map>>,
+    other_maps: &mut [&mut Option<Offset32<Map>>],
+    mapping: &Mapping,
+) -> Result<()> {
     let collect = |map: Option<&Map>| -> Vec<(u16, u16)> {
         mapping
             .iter()
@@ -412,22 +439,17 @@ fn remap_variations(table: &mut HorizontalMetricsVariations, mapping: &Mapping) 
             })
             .collect()
     };
-    let advance_widths = collect(table.advance_width_map.as_deref());
-    let left_side_bearings = table
-        .left_side_bearing_map
-        .as_deref()
-        .map(|map| collect(Some(map)));
-    let right_side_bearings = table
-        .right_side_bearing_map
-        .as_deref()
-        .map(|map| collect(Some(map)));
-    let indices = advance_widths
+    let advances = collect(advance_map.as_deref());
+    let others = other_maps
         .iter()
-        .chain(left_side_bearings.iter().flatten())
-        .chain(right_side_bearings.iter().flatten())
+        .map(|map| map.as_deref().map(|map| collect(Some(map))))
+        .collect::<Vec<_>>();
+    let indices = advances
+        .iter()
+        .chain(others.iter().flatten().flatten())
         .copied()
         .collect::<BTreeSet<_>>();
-    let indices = table.variations.prune(&indices);
+    let indices = variations.prune(&indices);
     let create = |values: Vec<(u16, u16)>| {
         let values = values
             .into_iter()
@@ -435,15 +457,13 @@ fn remap_variations(table: &mut HorizontalMetricsVariations, mapping: &Mapping) 
             .collect::<Vec<_>>();
         create_map(&values)
     };
-    table.advance_width_map = Some(create(advance_widths)?.into());
-    table.left_side_bearing_map = match left_side_bearings {
-        Some(values) => Some(create(values)?.into()),
-        _ => None,
-    };
-    table.right_side_bearing_map = match right_side_bearings {
-        Some(values) => Some(create(values)?.into()),
-        _ => None,
-    };
+    *advance_map = Some(create(advances)?.into());
+    for (map, values) in other_maps.iter_mut().zip(others) {
+        **map = match values {
+            Some(values) => Some(create(values)?.into()),
+            _ => None,
+        };
+    }
     Ok(())
 }
 
