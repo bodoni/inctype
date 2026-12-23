@@ -543,6 +543,7 @@ fn table_keyed() {
                     &definition,
                     &inctype::subsetter::Options {
                         complement: false,
+                        limit: None,
                         renumber: true
                     },
                 ))

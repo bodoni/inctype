@@ -128,6 +128,7 @@ pub(crate) fn encode(
                 &state.definition,
                 &subsetter::Options {
                     complement: false,
+                    limit: None,
                     renumber: false,
                 },
             )?;

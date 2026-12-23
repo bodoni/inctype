@@ -23,12 +23,12 @@ use truetype::tables::{glyph_data, kerning};
 use truetype::tape::Read;
 use truetype::{GlyphID, Tag};
 
-use crate::Result;
 use crate::builder;
 use crate::closure::Closure;
 use crate::definition::Definition;
 use crate::glyphs;
 use crate::value::Write;
+use crate::{Error, Result};
 
 // The tables that are always dropped, which are the signature, no longer valid, and the tables of
 // the layout engines that can reach glyphs the closure does not follow and that are rarely used.
@@ -69,10 +69,24 @@ pub struct Options {
     /// points in common. A variation sequence is kept by whichever of the two has both of its
     /// code points.
     pub complement: bool,
+    /// The share of the glyphs of the font, from zero to one, starting from which the subset is
+    /// not made, which defaults to none. The error then holds [`Excess`], and it comes before
+    /// anything is rewritten. The glyphs are those kept, which are of the complement when that
+    /// is what is taken.
+    pub limit: Option<f64>,
     /// Whether the glyphs kept are given consecutive identifiers in their original order, which
     /// defaults to false. Otherwise, the glyphs keep their identifiers, and the number of glyphs
     /// stays the same.
     pub renumber: bool,
+}
+
+/// The error of a subset that is not made due to keeping too many of the glyphs of the font.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Excess {
+    /// The number of glyphs that the subset would keep.
+    pub kept: usize,
+    /// The number of glyphs that the font has.
+    pub total: usize,
 }
 
 /// Count the glyphs that subsetting a font would keep and those that the font has.
@@ -130,6 +144,12 @@ pub fn prune(font: &mut Builder, definition: &Definition, options: &Options) -> 
         definition
     };
     let glyph_ids = closure.glyphs(definition)?;
+    if let Some(limit) = options.limit {
+        let (kept, total) = (glyph_ids.len(), closure.glyph_count);
+        if kept as f64 >= limit * total as f64 {
+            return Err(Error::other(Excess { kept, total }));
+        }
+    }
     let code_points = definition
         .code_points
         .iter()
@@ -510,4 +530,16 @@ fn keep(mut glyphs: Vec<Vec<u8>>, mapping: &Mapping) -> Vec<Vec<u8>> {
         }
     }
     glyphs
+}
+
+impl std::error::Error for Excess {}
+
+impl std::fmt::Display for Excess {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "found a subset with {} of {} glyphs, which is over the limit",
+            self.kept, self.total,
+        )
+    }
 }

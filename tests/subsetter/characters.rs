@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
-use inctype::subsetter::Options;
-use inctype::{count, subset};
+use inctype::subset;
+use inctype::subsetter::{Excess, Options};
 use truetype::tables::CharacterMapping;
 use truetype::tables::character_mapping::encoding;
 
@@ -16,11 +16,12 @@ fn count() {
         for complement in [false, true] {
             let options = Options {
                 complement,
+                limit: None,
                 renumber: true,
             };
             // The glyphs counted are those that the subset has once they are renumbered.
             let font = ok!(subset(&data, &definition, &options));
-            let (kept, total) = ok!(count(&data, &definition, &options));
+            let (kept, total) = ok!(inctype::count(&data, &definition, &options));
             assert_eq!(kept, glyph_count(&font));
             assert_eq!(total, glyph_count(&data));
             assert!(0 < kept && kept < total);
@@ -29,7 +30,7 @@ fn count() {
 }
 
 #[test]
-fn base() {
+fn subset_base() {
     for fixture in FIXTURES {
         let data = fixture.data();
         let definition = definition(fixture);
@@ -73,7 +74,7 @@ fn base() {
 }
 
 #[test]
-fn complement() {
+fn subset_complement() {
     for fixture in FIXTURES {
         let data = fixture.data();
         let definition = definition(fixture);
@@ -102,6 +103,33 @@ fn complement() {
             let mut definition = definition.clone();
             definition.code_points = another;
             assert!(other == ok!(subset(&data, &definition, &options)));
+        }
+    }
+}
+
+#[test]
+fn subset_limit() {
+    for fixture in FIXTURES {
+        let data = fixture.data();
+        let definition = definition(fixture);
+        let total = glyph_count(&data);
+        for complement in [false, true] {
+            let options = |limit| Options {
+                complement,
+                limit,
+                renumber: true,
+            };
+            // The glyphs counted are those that the subset has once they are renumbered.
+            let kept = glyph_count(&ok!(subset(&data, &definition, &options(None))));
+            assert!(0 < kept && kept < total);
+            // The subset is made below the limit and not made starting from it.
+            let share = kept as f64 / total as f64;
+            ok!(subset(&data, &definition, &options(Some(share + 0.001))));
+            for limit in [share, share - 0.001, 0.0] {
+                let error = subset(&data, &definition, &options(Some(limit))).unwrap_err();
+                let error = ok!(error.downcast::<Excess>());
+                assert_eq!(error, Excess { kept, total });
+            }
         }
     }
 }

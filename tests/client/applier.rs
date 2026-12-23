@@ -28,6 +28,7 @@ fn full() {
         let base = Definition::from_code_points(0x20..0x7f);
         let options = inctype::subsetter::Options {
             complement: false,
+            limit: None,
             renumber: true,
         };
         let mut initial = tables(&ok!(subset(&font, &base, &options)));

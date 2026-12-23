@@ -41,10 +41,12 @@ fn options() -> [Options; 2] {
     [
         Options {
             complement: false,
+            limit: None,
             renumber: false,
         },
         Options {
             complement: false,
+            limit: None,
             renumber: true,
         },
     ]

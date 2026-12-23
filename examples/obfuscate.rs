@@ -30,6 +30,7 @@ fn main() {
         &definition,
         &Options {
             complement: false,
+            limit: None,
             renumber: true
         }
     ));

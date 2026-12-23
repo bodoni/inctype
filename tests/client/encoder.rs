@@ -215,6 +215,7 @@ fn mixed() {
                         &definition,
                         &inctype::subsetter::Options {
                             complement: false,
+                            limit: None,
                             renumber: false
                         },
                     ))
@@ -392,6 +393,7 @@ fn table_keyed() {
                 &definition,
                 &inctype::subsetter::Options {
                     complement: false,
+                    limit: None,
                     renumber: true
                 },
             ));
