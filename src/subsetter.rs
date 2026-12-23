@@ -75,6 +75,24 @@ pub struct Options {
     pub renumber: bool,
 }
 
+/// Count the glyphs that subsetting a font would keep and those that the font has.
+///
+/// The glyphs kept are found as in [`subset`], but nothing is made, which allows for telling
+/// beforehand how much of the font a subset would have. The complement is counted when the
+/// options say so.
+pub fn count(font: &[u8], definition: &Definition, options: &Options) -> Result<(usize, usize)> {
+    let font = builder::read(font)?;
+    let closure = Closure::read(&font)?;
+    let complement;
+    let definition = if options.complement {
+        complement = closure.complement(definition);
+        &complement
+    } else {
+        definition
+    };
+    Ok((closure.glyphs(definition)?.len(), closure.glyph_count))
+}
+
 /// Subset a font.
 ///
 /// The glyphs kept are those of the code points of the definition closed over the default

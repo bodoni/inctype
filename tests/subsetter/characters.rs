@@ -1,12 +1,32 @@
 use std::collections::BTreeSet;
 
-use inctype::subset;
 use inctype::subsetter::Options;
+use inctype::{count, subset};
 use truetype::tables::CharacterMapping;
 use truetype::tables::character_mapping::encoding;
 
-use crate::support::{mapping, take};
+use crate::support::{glyph_count, mapping, take};
 use crate::{FIXTURES, definition, options};
+
+#[test]
+fn count() {
+    for fixture in FIXTURES {
+        let data = fixture.data();
+        let definition = definition(fixture);
+        for complement in [false, true] {
+            let options = Options {
+                complement,
+                renumber: true,
+            };
+            // The glyphs counted are those that the subset has once they are renumbered.
+            let font = ok!(subset(&data, &definition, &options));
+            let (kept, total) = ok!(count(&data, &definition, &options));
+            assert_eq!(kept, glyph_count(&font));
+            assert_eq!(total, glyph_count(&data));
+            assert!(0 < kept && kept < total);
+        }
+    }
+}
 
 #[test]
 fn base() {

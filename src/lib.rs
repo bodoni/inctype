@@ -65,5 +65,5 @@ pub use applier::{apply, extend, select};
 pub use definition::Definition;
 pub use encoder::{Encoding, encode};
 pub use set::Record as Set;
-pub use subsetter::subset;
+pub use subsetter::{count, subset};
 pub use template::Record as Template;
