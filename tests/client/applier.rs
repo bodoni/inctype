@@ -26,7 +26,10 @@ fn full() {
     for fixture in [Fixture::CrimsonText, Fixture::SourceSerifPro] {
         let font = fixture.data();
         let base = Definition::from_code_points(0x20..0x7f);
-        let options = inctype::subsetter::Options { renumber: true };
+        let options = inctype::subsetter::Options {
+            complement: false,
+            renumber: true,
+        };
         let mut initial = tables(&ok!(subset(&font, &base, &options)));
         let rest = (0xa0..0x250).collect::<Vec<_>>();
         let map = map([1, 2, 3, 4], Format::TableKeyedFull, "full/", &[&rest]);

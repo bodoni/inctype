@@ -52,6 +52,26 @@ impl Closure {
         })
     }
 
+    // Return the definition that has the code points of the font, including those of the
+    // variation sequences, that are not in the definition given and is the same otherwise.
+    pub fn complement(&self, definition: &Definition) -> Definition {
+        let code_points = self
+            .mapping
+            .keys()
+            .copied()
+            .chain(
+                self.variations
+                    .keys()
+                    .flat_map(|(code_point, selector)| [*code_point, *selector]),
+            )
+            .filter(|code_point| !definition.code_points.contains(code_point))
+            .collect();
+        Definition {
+            code_points,
+            ..definition.clone()
+        }
+    }
+
     // Return the feature tags of GSUB that are neither the default ones nor among those of the
     // definitions given.
     pub fn optional_feature_tags<'l, T>(&self, definitions: T) -> BTreeSet<Tag>

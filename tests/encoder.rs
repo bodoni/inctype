@@ -541,7 +541,10 @@ fn table_keyed() {
                 ok!(subset(
                     &data,
                     &definition,
-                    &inctype::subsetter::Options { renumber: true },
+                    &inctype::subsetter::Options {
+                        complement: false,
+                        renumber: true
+                    },
                 ))
             } else {
                 data.clone()

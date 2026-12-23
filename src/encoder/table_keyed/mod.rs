@@ -60,7 +60,10 @@ pub(crate) fn encode(
             prune(
                 &mut font,
                 &state.definition,
-                &subsetter::Options { renumber: true },
+                &subsetter::Options {
+                    complement: false,
+                    renumber: true,
+                },
             )?;
             font.insert(b"IFT ", map.to_bytes()?);
             Ok(font)

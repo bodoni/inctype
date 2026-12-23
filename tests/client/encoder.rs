@@ -213,7 +213,10 @@ fn mixed() {
                     ok!(subset(
                         &data,
                         &definition,
-                        &inctype::subsetter::Options { renumber: false },
+                        &inctype::subsetter::Options {
+                            complement: false,
+                            renumber: false
+                        },
                     ))
                 };
                 assert!(rest(&font) == rest(&expected));
@@ -387,7 +390,10 @@ fn table_keyed() {
             let expected = ok!(subset(
                 &data,
                 &definition,
-                &inctype::subsetter::Options { renumber: true },
+                &inctype::subsetter::Options {
+                    complement: false,
+                    renumber: true
+                },
             ));
             let mut font = tables(&font);
             font.retain(|(tag, _)| tag != b"IFT ");

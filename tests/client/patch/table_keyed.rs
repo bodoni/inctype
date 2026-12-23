@@ -23,7 +23,10 @@ fn fonts() {
     ] {
         let font = fixture.data();
         let definition = Definition::from_code_points(0x20..0x7f);
-        let options = inctype::subsetter::Options { renumber: true };
+        let options = inctype::subsetter::Options {
+            complement: false,
+            renumber: true,
+        };
         let subset = ok!(subset(&font, &definition, &options));
         let (font, subset) = (tables(&font), tables(&subset));
         for (current, new) in [(&subset, &font), (&font, &subset)] {

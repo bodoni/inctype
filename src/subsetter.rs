@@ -63,6 +63,12 @@ const REWRITTEN_TAGS: [&[u8; 4]; 19] = [
 /// Options of the subsetter.
 #[derive(Clone, Debug, Default)]
 pub struct Options {
+    /// Whether the code points kept are those of the font that the definition does not have,
+    /// which defaults to false. The features and the rest of the definition apply as they are,
+    /// and hence the result is what the subset without this option leaves out, with no code
+    /// points in common. A variation sequence is kept by whichever of the two has both of its
+    /// code points.
+    pub complement: bool,
     /// Whether the glyphs kept are given consecutive identifiers in their original order, which
     /// defaults to false. Otherwise, the glyphs keep their identifiers, and the number of glyphs
     /// stays the same.
@@ -98,6 +104,13 @@ pub fn prune(font: &mut Builder, definition: &Definition, options: &Options) -> 
         );
     }
     let closure = Closure::read(font)?;
+    let complement;
+    let definition = if options.complement {
+        complement = closure.complement(definition);
+        &complement
+    } else {
+        definition
+    };
     let glyph_ids = closure.glyphs(definition)?;
     let code_points = definition
         .code_points

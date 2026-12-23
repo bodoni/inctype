@@ -126,7 +126,10 @@ pub(crate) fn encode(
             prune(
                 &mut font,
                 &state.definition,
-                &subsetter::Options { renumber: false },
+                &subsetter::Options {
+                    complement: false,
+                    renumber: false,
+                },
             )?;
             compose(font, map)
         },

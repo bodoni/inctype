@@ -38,5 +38,14 @@ fn definition(fixture: Fixture) -> Definition {
 }
 
 fn options() -> [Options; 2] {
-    [Options { renumber: false }, Options { renumber: true }]
+    [
+        Options {
+            complement: false,
+            renumber: false,
+        },
+        Options {
+            complement: false,
+            renumber: true,
+        },
+    ]
 }

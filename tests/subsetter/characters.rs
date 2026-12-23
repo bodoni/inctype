@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 
 use inctype::subset;
+use inctype::subsetter::Options;
 use truetype::tables::CharacterMapping;
 use truetype::tables::character_mapping::encoding;
 
@@ -8,7 +9,7 @@ use crate::support::{mapping, take};
 use crate::{FIXTURES, definition, options};
 
 #[test]
-fn characters() {
+fn base() {
     for fixture in FIXTURES {
         let data = fixture.data();
         let definition = definition(fixture);
@@ -47,6 +48,40 @@ fn characters() {
                     .filter(|code_point| definition.code_points.contains(code_point))
                     .collect::<BTreeSet<_>>(),
             );
+        }
+    }
+}
+
+#[test]
+fn complement() {
+    for fixture in FIXTURES {
+        let data = fixture.data();
+        let definition = definition(fixture);
+        let original = mapping(&data);
+        for options in options() {
+            let font = ok!(subset(&data, &definition, &options));
+            let other = ok!(subset(
+                &data,
+                &definition,
+                &Options {
+                    complement: true,
+                    ..options.clone()
+                },
+            ));
+            // The two have the code points of the font between them and none in common.
+            let one = mapping(&font).into_keys().collect::<BTreeSet<_>>();
+            let another = mapping(&other).into_keys().collect::<BTreeSet<_>>();
+            assert!(!one.is_empty() && !another.is_empty());
+            assert!(one.is_disjoint(&another));
+            assert!(another.is_disjoint(&definition.code_points));
+            assert_eq!(
+                one.union(&another).copied().collect::<BTreeSet<_>>(),
+                original.keys().copied().collect::<BTreeSet<_>>(),
+            );
+            // It is the subset for those code points given as they are.
+            let mut definition = definition.clone();
+            definition.code_points = another;
+            assert!(other == ok!(subset(&data, &definition, &options)));
         }
     }
 }

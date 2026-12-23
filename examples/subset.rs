@@ -18,7 +18,14 @@ fn main() {
 
     // Keep Basic Latin, and give the glyphs kept consecutive identifiers.
     let definition = Definition::from_code_points(0x20..0x7f);
-    let subset = ok!(subset(&font, &definition, &Options { renumber: true }));
+    let subset = ok!(subset(
+        &font,
+        &definition,
+        &Options {
+            complement: false,
+            renumber: true
+        }
+    ));
     println!("Original font: {} bytes", font.len());
     println!("Subset font: {} bytes", subset.len());
 }

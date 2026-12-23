@@ -25,7 +25,14 @@ fn main() {
 
     // Keep Basic Latin, and give the glyphs kept consecutive identifiers.
     let definition = Definition::from_code_points(0x20..0x7f);
-    ok!(prune(&mut font, &definition, &Options { renumber: true }));
+    ok!(prune(
+        &mut font,
+        &definition,
+        &Options {
+            complement: false,
+            renumber: true
+        }
+    ));
 
     if let Some(table) = ok!(font.take::<Names>()) {
         let records = table
