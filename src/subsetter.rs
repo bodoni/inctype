@@ -138,30 +138,25 @@ pub fn prune(font: &mut Builder, definition: &Definition, options: &Options) -> 
         );
     }
     let closure = Closure::read(font)?;
-    // The glyphs of the definition as it is given are for the limit or for the subset itself,
-    // and hence the complement without a limit has no need for them.
-    let mut glyph_ids = match (options.complement, options.limit) {
-        (true, None) => None,
-        _ => Some(closure.glyphs(definition)?),
+    let complement;
+    let (given, definition) = if options.complement {
+        complement = closure.complement(definition);
+        (definition, &complement)
+    } else {
+        (definition, definition)
     };
-    if let (Some(limit), Some(glyph_ids)) = (options.limit, &glyph_ids) {
-        let (kept, total) = (glyph_ids.len(), closure.glyph_count);
+    let glyph_ids = closure.glyphs(definition)?;
+    if let Some(limit) = options.limit {
+        // The limit is for the definition as it is given.
+        let kept = match options.complement {
+            true => closure.glyphs(given)?.len(),
+            _ => glyph_ids.len(),
+        };
+        let total = closure.glyph_count;
         if kept as f64 >= limit * total as f64 {
             return Err(Error::other(Excess { kept, total }));
         }
     }
-    let complement;
-    let definition = if options.complement {
-        complement = closure.complement(definition);
-        glyph_ids = None;
-        &complement
-    } else {
-        definition
-    };
-    let glyph_ids = match glyph_ids {
-        Some(value) => value,
-        _ => closure.glyphs(definition)?,
-    };
     let code_points = definition
         .code_points
         .iter()
