@@ -113,17 +113,23 @@ fn subset_limit() {
         let data = fixture.data();
         let definition = definition(fixture);
         let total = glyph_count(&data);
+        // The glyphs counted are those that the subset has once they are renumbered, also when
+        // it is the complement that is taken.
+        let options = Options {
+            complement: false,
+            limit: None,
+            renumber: true,
+        };
+        let kept = glyph_count(&ok!(subset(&data, &definition, &options)));
+        assert!(0 < kept && kept < total);
+        let share = kept as f64 / total as f64;
         for complement in [false, true] {
             let options = |limit| Options {
                 complement,
                 limit,
                 renumber: true,
             };
-            // The glyphs counted are those that the subset has once they are renumbered.
-            let kept = glyph_count(&ok!(subset(&data, &definition, &options(None))));
-            assert!(0 < kept && kept < total);
             // The subset is made below the limit and not made starting from it.
-            let share = kept as f64 / total as f64;
             ok!(subset(&data, &definition, &options(Some(share + 0.001))));
             for limit in [share, share - 0.001, 0.0] {
                 let error = subset(&data, &definition, &options(Some(limit))).unwrap_err();

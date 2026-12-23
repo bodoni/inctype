@@ -71,8 +71,9 @@ pub struct Options {
     pub complement: bool,
     /// The share of the glyphs of the font, from zero to one, starting from which the subset is
     /// not made, which defaults to none. The error then holds [`Excess`], and it comes before
-    /// anything is rewritten. The glyphs are those kept, which are of the complement when that
-    /// is what is taken.
+    /// anything is rewritten. The glyphs are those kept for the definition as it is given, also
+    /// when the complement is taken, and hence a subset and what it leaves out are either both
+    /// made or both not.
     pub limit: Option<f64>,
     /// Whether the glyphs kept are given consecutive identifiers in their original order, which
     /// defaults to false. Otherwise, the glyphs keep their identifiers, and the number of glyphs
@@ -83,7 +84,8 @@ pub struct Options {
 /// The error of a subset that is not made due to keeping too many of the glyphs of the font.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Excess {
-    /// The number of glyphs that the subset would keep.
+    /// The number of glyphs that the subset would keep, which is the one for the definition as
+    /// it is given, also when the complement is taken.
     pub kept: usize,
     /// The number of glyphs that the font has.
     pub total: usize,
@@ -136,20 +138,30 @@ pub fn prune(font: &mut Builder, definition: &Definition, options: &Options) -> 
         );
     }
     let closure = Closure::read(font)?;
-    let complement;
-    let definition = if options.complement {
-        complement = closure.complement(definition);
-        &complement
-    } else {
-        definition
+    // The glyphs of the definition as it is given are for the limit or for the subset itself,
+    // and hence the complement without a limit has no need for them.
+    let mut glyph_ids = match (options.complement, options.limit) {
+        (true, None) => None,
+        _ => Some(closure.glyphs(definition)?),
     };
-    let glyph_ids = closure.glyphs(definition)?;
-    if let Some(limit) = options.limit {
+    if let (Some(limit), Some(glyph_ids)) = (options.limit, &glyph_ids) {
         let (kept, total) = (glyph_ids.len(), closure.glyph_count);
         if kept as f64 >= limit * total as f64 {
             return Err(Error::other(Excess { kept, total }));
         }
     }
+    let complement;
+    let definition = if options.complement {
+        complement = closure.complement(definition);
+        glyph_ids = None;
+        &complement
+    } else {
+        definition
+    };
+    let glyph_ids = match glyph_ids {
+        Some(value) => value,
+        _ => closure.glyphs(definition)?,
+    };
     let code_points = definition
         .code_points
         .iter()
