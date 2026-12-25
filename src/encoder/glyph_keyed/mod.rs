@@ -1,6 +1,9 @@
 //! The encoder with glyph-keyed patches.
 
-use std::collections::BTreeSet;
+#[cfg(test)]
+mod tests;
+
+use std::collections::{BTreeSet, HashMap};
 use std::io::Cursor;
 
 use opentype::Builder;
@@ -205,6 +208,86 @@ fn create_patch(
     GlyphKeyed::from_patches(compatibility_id, &patches, quality)?.to_bytes()
 }
 
+// Return the pairs of segments without feature tags that might need glyphs that neither segment
+// of a pair needs alone, given the glyphs of the initial font and those that each segment adds.
+// There might be more pairs than those that do need such glyphs but not fewer.
+//
+// The glyphs of a definition are found from one code point or glyph at a time except for the
+// variation sequences, which need a code point and a selector, and for the ligatures, which need
+// all their glyphs. Hence two segments need more than the glyphs of either only if a variation
+// sequence has its code point in one and its selector in the other or if a ligature has all its
+// glyphs among those of the two but not among those of either.
+fn find_pairs(
+    closure: &Closure,
+    base: &Definition,
+    initial: &BTreeSet<GlyphID>,
+    partition: &[(&Definition, BTreeSet<GlyphID>)],
+) -> BTreeSet<(usize, usize)> {
+    let mut pairs = BTreeSet::new();
+    let mut insert = |first: usize, second: usize| {
+        if first != second {
+            pairs.insert((first.min(second), first.max(second)));
+        }
+    };
+
+    let mut code_points = HashMap::<u32, Vec<usize>>::new();
+    let mut glyph_ids = HashMap::<GlyphID, Vec<usize>>::new();
+    for (index, (segment, values)) in partition.iter().enumerate() {
+        if is_feature(segment) {
+            continue;
+        }
+        for code_point in segment.code_points.iter() {
+            code_points.entry(*code_point).or_default().push(index);
+        }
+        for glyph_id in values.iter() {
+            glyph_ids.entry(*glyph_id).or_default().push(index);
+        }
+    }
+
+    // A code point of the base needs no segment, and the sequence is then of the initial font or
+    // of the segment with the other code point.
+    for (code_point, selector) in closure.variations.keys() {
+        if base.code_points.contains(code_point) || base.code_points.contains(selector) {
+            continue;
+        }
+        if let (Some(one), Some(other)) = (code_points.get(code_point), code_points.get(selector)) {
+            for first in one.iter() {
+                for second in other.iter() {
+                    insert(*first, *second);
+                }
+            }
+        }
+    }
+
+    for mut values in closure.ligatures(base) {
+        // The glyphs of the initial font need no segment.
+        values.retain(|glyph_id| !initial.contains(glyph_id));
+        values.sort_unstable();
+        values.dedup();
+        let has = |index: usize, glyph_id: &GlyphID| partition[index].1.contains(glyph_id);
+        // One of the two segments has the first glyph, and the other one has what remains.
+        for first in values
+            .first()
+            .and_then(|glyph_id| glyph_ids.get(glyph_id))
+            .into_iter()
+            .flatten()
+        {
+            let mut rest = values.iter().filter(|glyph_id| !has(*first, glyph_id));
+            let Some(glyph_id) = rest.next() else {
+                continue;
+            };
+            for second in glyph_ids.get(glyph_id).into_iter().flatten() {
+                if rest.clone().all(|glyph_id| has(*second, glyph_id))
+                    && !values.iter().all(|glyph_id| has(*second, glyph_id))
+                {
+                    insert(*first, *second);
+                }
+            }
+        }
+    }
+    pairs
+}
+
 fn is_feature(segment: &Definition) -> bool {
     segment.code_points.is_empty() && !segment.feature_tags.is_empty()
 }
@@ -287,6 +370,9 @@ fn partition<'l>(
     // segment either, since their code points lead to glyphs already in the initial font,
     // which is not the case for the segments with feature tags. The glyphs needed only when
     // two features are loaded together are left to the initial font.
+    // Two segments with code points need the glyphs of either and nothing else unless they are
+    // among the candidates, and hence the other pairs of such segments are left out.
+    let candidates = find_pairs(closure, base, &initial, &partition);
     let mut pairs = vec![];
     for first in 0..segments.len() {
         for second in (first + 1)..segments.len() {
@@ -295,6 +381,9 @@ fn partition<'l>(
             if skip(first)
                 || skip(second)
                 || (is_feature(&segments[first]) && is_feature(&segments[second]))
+                || (!is_feature(&segments[first])
+                    && !is_feature(&segments[second])
+                    && !candidates.contains(&(first, second)))
             {
                 continue;
             }

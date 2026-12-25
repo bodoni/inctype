@@ -1,7 +1,9 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::rc::Rc;
 
 use opentype::Builder;
+use opentype::tables::glyph::substitution::Type;
 use opentype::tables::{ColorGlyphs, GlyphSubstitution};
 use truetype::tables::character_mapping::encoding;
 use truetype::tables::{CharacterMapping, FontHeader, GlyphData, GlyphMapping, MaximumProfile};
@@ -21,7 +23,7 @@ pub struct Closure {
     pub colr: Option<ColorGlyphs>,
     pub glyf: Option<GlyphData>,
     // The lookups of GSUB by feature tags, which are found once.
-    lookup_indices: RefCell<BTreeMap<BTreeSet<Tag>, BTreeSet<u16>>>,
+    lookup_indices: RefCell<BTreeMap<BTreeSet<Tag>, Rc<BTreeSet<u16>>>>,
 }
 
 impl Closure {
@@ -99,6 +101,45 @@ impl Closure {
             .collect()
     }
 
+    // Return the glyphs of each ligature of GSUB given the default features and those of the
+    // definition, without the one that the ligature gives. These and the variation sequences are
+    // all that needs several glyphs or code points at once when computing the glyphs of a
+    // definition; the rest goes from a single one.
+    pub fn ligatures(&self, definition: &Definition) -> Vec<Vec<GlyphID>> {
+        fn visit(table: &Type, values: &mut Vec<Vec<GlyphID>>) {
+            match table {
+                Type::LigatureSubstitution(table) => {
+                    for (glyph_id, index) in table.coverage.iter() {
+                        let records = match table.records.get(index as usize) {
+                            Some(records) => records,
+                            _ => continue,
+                        };
+                        values.extend(records.records.iter().map(|record| {
+                            std::iter::once(glyph_id)
+                                .chain(record.glyph_ids.iter().copied())
+                                .collect()
+                        }));
+                    }
+                }
+                Type::ExtensionSubstitution(table) => visit(&table.table, values),
+                _ => {}
+            }
+        }
+
+        let mut values = vec![];
+        if let (Some(table), Some(lookup_indices)) = (&self.gsub, self.lookup_indices(definition)) {
+            for index in lookup_indices.iter() {
+                if let Some(record) = table.lookups().records.get(*index as usize) {
+                    record
+                        .tables
+                        .iter()
+                        .for_each(|table| visit(table, &mut values));
+                }
+            }
+        }
+        values
+    }
+
     // Return the glyphs of the code points, including the variation sequences, closed over GSUB
     // given the default features and those of the definition, COLR, and composite glyphs.
     pub fn glyphs(&self, definition: &Definition) -> Result<BTreeSet<GlyphID>> {
@@ -115,18 +156,10 @@ impl Closure {
                 glyph_ids.insert(*glyph_id);
             }
         }
-        let mut feature_tags = self.feature_tags.clone();
-        feature_tags.extend(definition.feature_tags.iter().copied());
-        let mut lookup_indices = self.lookup_indices.borrow_mut();
-        let gsub = self.gsub.as_ref().map(|table| {
-            let lookup_indices = lookup_indices
-                .entry(feature_tags)
-                .or_insert_with_key(|feature_tags| table.lookup_indices(feature_tags));
-            (table, &*lookup_indices)
-        });
+        let lookup_indices = self.lookup_indices(definition);
         loop {
             let mut next = glyph_ids.clone();
-            if let Some((table, lookup_indices)) = gsub {
+            if let (Some(table), Some(lookup_indices)) = (&self.gsub, &lookup_indices) {
                 next = table.closure_with(&next, lookup_indices);
             }
             if let Some(ref table) = self.colr {
@@ -147,5 +180,18 @@ impl Closure {
             raise!("found a glyph beyond the maximum profile");
         }
         Ok(glyph_ids)
+    }
+
+    // Return the lookups of GSUB given the default features and those of the definition, which
+    // are found once per set of feature tags.
+    fn lookup_indices(&self, definition: &Definition) -> Option<Rc<BTreeSet<u16>>> {
+        let table = self.gsub.as_ref()?;
+        let mut feature_tags = self.feature_tags.clone();
+        feature_tags.extend(definition.feature_tags.iter().copied());
+        let mut lookup_indices = self.lookup_indices.borrow_mut();
+        let lookup_indices = lookup_indices
+            .entry(feature_tags)
+            .or_insert_with_key(|feature_tags| Rc::new(table.lookup_indices(feature_tags)));
+        Some(lookup_indices.clone())
     }
 }
