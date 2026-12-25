@@ -45,7 +45,7 @@ pub fn get(font: &Builder, tag: &[u8; 4], cff_offset: Option<u32>) -> Result<Vec
 }
 
 // Write the data of the glyphs of a table. The requirements are the same as for reading. For
-// glyf, loca is replaced as well, keeping its format.
+// glyf, loca is replaced as well, keeping its format, and the table is never left empty.
 pub fn set(
     font: &mut Builder,
     tag: &[u8; 4],
@@ -68,7 +68,13 @@ pub fn set(
             font.insert(tag, table);
         }
         b"glyf" => {
-            let (glyf, loca) = glyph_data::join(&builder::take::<FontHeader>(font)?, glyphs)?;
+            let (mut glyf, loca) = glyph_data::join(&builder::take::<FontHeader>(font)?, glyphs)?;
+            // The glyphs may all be empty, and a table with nothing in it is an error to those
+            // who check fonts before making use of them, such as browsers. A byte that no glyph
+            // has is enough for it not to be so.
+            if glyf.is_empty() {
+                glyf.push(0);
+            }
             font.insert(b"glyf", glyf);
             font.set(&loca)?;
         }

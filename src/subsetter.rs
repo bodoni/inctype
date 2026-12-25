@@ -441,12 +441,6 @@ fn prune_outlines(
             keep(glyphs, mapping)
         };
         glyphs::set(font, b"glyf", None, glyphs)?;
-        // The glyphs kept may all be empty, and a table with nothing in it is an error to those
-        // who check fonts before making use of them, such as browsers. A byte that no glyph has
-        // is enough for it not to be so.
-        if font.get(b"glyf").is_some_and(<[u8]>::is_empty) {
-            font.insert(b"glyf", vec![0]);
-        }
     }
     if let Some(mut table) = gvar {
         if renumber {
