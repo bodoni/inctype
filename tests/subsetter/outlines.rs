@@ -1,13 +1,13 @@
 use std::collections::BTreeSet;
 
-use inctype::subset;
+use inctype::{Definition, subset};
 use opentype::tables::{ColorGlyphs, GlyphSubstitution};
 use read_fonts::model::Font as OtherFont;
 use truetype::GlyphID;
 use truetype::tables::PostScript;
 
 use crate::subsetter::shaping::{Outline, draw};
-use crate::support::{get, glyph_count, take};
+use crate::support::{Fixture, get, glyph_count, take};
 use crate::{FIXTURES, definition, options};
 
 #[test]
@@ -64,5 +64,18 @@ fn glyphs() {
                 assert_eq!(table.closure(&glyph_ids), glyph_ids);
             }
         }
+    }
+}
+
+#[test]
+fn glyphs_empty() {
+    // The glyphs kept for a space have no outlines in a font whose missing glyph has none, and
+    // the table with them is still not empty, as browsers refuse a font with an empty one.
+    let data = Fixture::Gingham.data();
+    let definition = Definition::from_code_points([0x20]);
+    for options in options() {
+        let font = ok!(subset(&data, &definition, &options));
+        assert_eq!(ok!(get(&font, b"glyf")), [0]);
+        ok!(OtherFont::new(font, 0).ok_or(()));
     }
 }

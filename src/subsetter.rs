@@ -81,6 +81,10 @@ pub struct Options {
     pub renumber: bool,
 }
 
+/// The error of a subset that is not made due to keeping none of the code points of the font.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Absence;
+
 /// The error of a subset that is not made due to keeping too many of the glyphs of the font.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Excess {
@@ -116,7 +120,8 @@ pub fn count(font: &[u8], definition: &Definition, options: &Options) -> Result<
 /// emptied or, when renumbering, removed, and the tables are reduced accordingly.
 ///
 /// Fonts with `CFF2`, `MATH`, `mort`, or `morx` are rejected, and so are, when renumbering,
-/// those with tables that cannot be rewritten, such as `VORG`.
+/// those with tables that cannot be rewritten, such as `VORG`. A subset that would keep none of
+/// the code points of the font is not made, and the error then holds [`Absence`].
 pub fn subset(font: &[u8], definition: &Definition, options: &Options) -> Result<Vec<u8>> {
     let mut font = builder::read(font)?;
     prune(&mut font, definition, options)?;
@@ -163,6 +168,11 @@ pub fn prune(font: &mut Builder, definition: &Definition, options: &Options) -> 
         .copied()
         .filter(|code_point| closure.mapping.contains_key(code_point))
         .collect::<BTreeSet<_>>();
+    // A font with no code points is of no use, and it has tables with nothing in them, which is
+    // an error to those who check fonts before making use of them, such as browsers.
+    if code_points.is_empty() {
+        return Err(Error::other(Absence));
+    }
     let glyph_count = closure.glyph_count;
     drop(closure);
     let mapping = if options.renumber {
@@ -261,6 +271,11 @@ fn prune_characters(
         };
         *record.encoding = value;
     }
+    // An encoding with no variation sequences left is dropped, since having none is an error
+    // to those who check fonts before making use of them, such as browsers.
+    table.records.retain(|record| {
+        !matches!(&*record.encoding, encoding::Record::Format14(table) if table.selectors.is_empty())
+    });
     table.remap(mapping);
     table.record_count = match u16::try_from(table.records.len()) {
         Ok(value) => value,
@@ -426,6 +441,12 @@ fn prune_outlines(
             keep(glyphs, mapping)
         };
         glyphs::set(font, b"glyf", None, glyphs)?;
+        // The glyphs kept may all be empty, and a table with nothing in it is an error to those
+        // who check fonts before making use of them, such as browsers. A byte that no glyph has
+        // is enough for it not to be so.
+        if font.get(b"glyf").is_some_and(<[u8]>::is_empty) {
+            font.insert(b"glyf", vec![0]);
+        }
     }
     if let Some(mut table) = gvar {
         if renumber {
@@ -537,6 +558,14 @@ fn keep(mut glyphs: Vec<Vec<u8>>, mapping: &Mapping) -> Vec<Vec<u8>> {
         }
     }
     glyphs
+}
+
+impl std::error::Error for Absence {}
+
+impl std::fmt::Display for Absence {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("found a subset with none of the code points of the font")
+    }
 }
 
 impl std::error::Error for Excess {}
