@@ -1,4 +1,5 @@
-use std::collections::{BTreeSet, HashMap};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use opentype::Builder;
 use opentype::tables::{ColorGlyphs, GlyphSubstitution};
@@ -19,6 +20,8 @@ pub struct Closure {
     pub feature_tags: BTreeSet<Tag>,
     pub colr: Option<ColorGlyphs>,
     pub glyf: Option<GlyphData>,
+    // The lookups of GSUB by feature tags, which are found once.
+    lookup_indices: RefCell<BTreeMap<BTreeSet<Tag>, BTreeSet<u16>>>,
 }
 
 impl Closure {
@@ -49,6 +52,7 @@ impl Closure {
             feature_tags: DEFAULT_FEATURE_TAGS.into_iter().collect(),
             colr: font.take()?,
             glyf,
+            lookup_indices: Default::default(),
         })
     }
 
@@ -113,10 +117,17 @@ impl Closure {
         }
         let mut feature_tags = self.feature_tags.clone();
         feature_tags.extend(definition.feature_tags.iter().copied());
+        let mut lookup_indices = self.lookup_indices.borrow_mut();
+        let gsub = self.gsub.as_ref().map(|table| {
+            let lookup_indices = lookup_indices
+                .entry(feature_tags)
+                .or_insert_with_key(|feature_tags| table.lookup_indices(feature_tags));
+            (table, &*lookup_indices)
+        });
         loop {
             let mut next = glyph_ids.clone();
-            if let Some(ref table) = self.gsub {
-                next = table.closure_given(&next, &feature_tags);
+            if let Some((table, lookup_indices)) = gsub {
+                next = table.closure_with(&next, lookup_indices);
             }
             if let Some(ref table) = self.colr {
                 next = table.closure(&next);
