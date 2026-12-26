@@ -113,7 +113,7 @@ fn read() {
         tags: vec![Tag(*b"CFF ")],
         data: vec![vec![1; 100], vec![], vec![2; 1000]],
     };
-    let table = ok!(Table::from_patches([1, 2, 3, 4], &patches, 11));
+    let table = ok!(Table::from_patches([1, 2, 3, 4], &patches, Some(11)));
     assert!(table.flags.has_wide_glyph_ids());
     assert_eq!(table.max_uncompressed_size, 5 + 9 + 4 + 16 + 1100);
     assert!(table.stream.len() < 100);
@@ -149,4 +149,43 @@ fn read() {
     let mut other = ok!(Cursor::new(data.clone()).take::<Table>());
     other.stream.truncate(other.stream.len() / 2);
     assert!(other.patches().is_err());
+}
+
+#[test]
+fn store() {
+    // The sizes are around those where the blocks change.
+    for size in [
+        0,
+        1,
+        0x10000 - 25,
+        0x10000 - 24,
+        0x100000 - 24,
+        0x1000000 - 24,
+        0x1000000,
+    ] {
+        let patches = Patches {
+            glyph_count: 1,
+            table_count: 1,
+            glyph_ids: vec![1],
+            tags: vec![Tag(*b"glyf")],
+            data: vec![(0..size).map(|value| (value % 251) as u8).collect()],
+        };
+        let table = ok!(Table::from_patches([1, 2, 3, 4], &patches, None));
+        assert_eq!(table.max_uncompressed_size as usize, 5 + 2 + 4 + 8 + size);
+        assert!(table.stream.len() > table.max_uncompressed_size as usize);
+        assert!(table.stream.len() <= table.max_uncompressed_size as usize + 10);
+
+        let other = ok!(Cursor::new(ok!(table.to_bytes())).take::<Table>());
+        assert_eq!(ok!(other.patches()).data, patches.data);
+
+        // The data are the same once compressed.
+        if size < 0x100000 {
+            let other = ok!(Table::from_patches([1, 2, 3, 4], &patches, Some(5)));
+            assert!(other.stream.len() < table.stream.len() || size < 100);
+            assert_eq!(
+                ok!(ok!(table.compress(5)).to_bytes()),
+                ok!(other.to_bytes())
+            );
+        }
+    }
 }

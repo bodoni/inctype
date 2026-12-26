@@ -5,11 +5,10 @@
 #[cfg(test)]
 mod tests;
 
-use std::io::Write;
-
 use truetype::Tag;
 
 use crate::Result;
+use crate::compression::{compress, decompress};
 
 table! {
     @define
@@ -52,6 +51,9 @@ flags! {
 flags!(@write pub struct Flags(u8));
 
 const FORMAT: Tag = Tag(*b"iftk");
+
+// The window is kept within what the format of compression with a dictionary allows.
+const WINDOW: u32 = 24;
 
 impl Table {
     /// Create an instance given a compatibility identifier and table patches.
@@ -200,7 +202,7 @@ impl Patch {
             tag,
             flags: Flags(0b01),
             max_uncompressed_size: size(data)?,
-            stream: compress(data, &[], quality)?,
+            stream: compress(data, &[], quality, WINDOW)?,
         })
     }
 
@@ -218,7 +220,7 @@ impl Patch {
             tag,
             flags: Flags(0),
             max_uncompressed_size: size(new)?,
-            stream: compress(new, current, quality)?,
+            stream: compress(new, current, quality, WINDOW)?,
         })
     }
 
@@ -250,12 +252,17 @@ impl Patch {
                 ),
             }
         };
-        decompress(
+        // The specification prescribes failing when the decompressed data are larger than stated
+        // or when anything follows the compressed ones.
+        let (data, rest) = decompress(
             &self.stream,
             dictionary,
             self.max_uncompressed_size as usize,
-        )
-        .map(Some)
+        )?;
+        if rest > 0 {
+            raise!("found data past the end of a stream in the table-keyed patch");
+        }
+        Ok(Some(data))
     }
 }
 
@@ -266,118 +273,9 @@ impl crate::value::Read for Flags {
     }
 }
 
-// Compress data with a dictionary, which is disregarded when empty.
-fn compress(data: &[u8], dictionary: &[u8], quality: u32) -> Result<Vec<u8>> {
-    use brotli::enc::backward_references::BrotliEncoderParams;
-
-    if quality > 11 {
-        raise!("found an unsupported quality of compression ({quality})");
-    }
-    let mut stream = vec![];
-    if dictionary.is_empty() {
-        // The window is kept within what the data need.
-        let window = window(data.len());
-        let mut tape = brotli::CompressorWriter::new(&mut stream, 4096, quality, window);
-        tape.write_all(data)?;
-        return {
-            drop(tape);
-            Ok(stream)
-        };
-    }
-    // The dictionary is referred to as if it preceded the data, and hence the window has to
-    // cover both for the whole of the dictionary to be of use. Only the end of the dictionary
-    // that fits in the window is made use of otherwise.
-    let window = window(dictionary.len() + data.len());
-    let dictionary = &dictionary[dictionary.len().saturating_sub((1 << window) - 16)..];
-    let parameters = BrotliEncoderParams {
-        quality: quality as i32,
-        lgwin: window as i32,
-        size_hint: data.len(),
-        ..Default::default()
-    };
-    let mut input = [0; 4096];
-    let mut output = [0; 4096];
-    brotli::BrotliCompressCustomIoCustomDict(
-        &mut brotli::IoReaderWrapper(&mut &*data),
-        &mut brotli::IoWriterWrapper(&mut stream),
-        &mut input,
-        &mut output,
-        &parameters,
-        brotli::enc::StandardAlloc::default(),
-        &mut |_: &mut brotli::interface::PredictionModeContextMap<brotli::InputReferenceMut>,
-              _: &mut [brotli::interface::StaticCommand],
-              _: brotli::InputPair,
-              _: &mut brotli::enc::StandardAlloc| (),
-        dictionary,
-        std::io::Error::new(
-            std::io::ErrorKind::UnexpectedEof,
-            "found a truncated stream",
-        ),
-    )?;
-    Ok(stream)
-}
-
-// Decompress a stream with a dictionary, which is disregarded when empty, failing when the
-// data are larger than a limit or when anything follows the stream, as the specification
-// prescribes.
-fn decompress(stream: &[u8], dictionary: &[u8], limit: usize) -> Result<Vec<u8>> {
-    use brotli::enc::StandardAlloc;
-    use brotli::{BrotliDecompressStream, BrotliResult, BrotliState};
-
-    let mut state = BrotliState::new(
-        StandardAlloc::default(),
-        StandardAlloc::default(),
-        StandardAlloc::default(),
-    );
-    if !dictionary.is_empty() && !state.attach_dictionary(dictionary.to_vec().into()) {
-        raise!("failed to make use of the current table as a dictionary");
-    }
-    // The limit is not trusted for allocation.
-    let mut data = vec![0; limit.min(1 << 16)];
-    let (mut available_in, mut offset_in) = (stream.len(), 0);
-    let (mut offset_out, mut total) = (0, 0);
-    loop {
-        let mut available_out = data.len() - offset_out;
-        let result = BrotliDecompressStream(
-            &mut available_in,
-            &mut offset_in,
-            stream,
-            &mut available_out,
-            &mut offset_out,
-            &mut data,
-            &mut total,
-            &mut state,
-        );
-        match result {
-            BrotliResult::ResultSuccess => break,
-            BrotliResult::NeedsMoreOutput if data.len() < limit => {
-                let size = data.len().saturating_mul(2).clamp(1, limit);
-                data.resize(size, 0);
-            }
-            BrotliResult::NeedsMoreOutput => raise!("found too large a table-keyed patch"),
-            _ => raise!("found a malformed stream in the table-keyed patch"),
-        }
-    }
-    if available_in > 0 {
-        raise!("found data past the end of a stream in the table-keyed patch");
-    }
-    data.truncate(offset_out);
-    Ok(data)
-}
-
 fn size(data: &[u8]) -> Result<u32> {
     match u32::try_from(data.len()) {
         Ok(value) => Ok(value),
         _ => raise!("found too large a table for the table-keyed patch"),
     }
-}
-
-// Return the logarithm of the size of the smallest window covering data of a given size, which
-// avoids allocating more memory than needed.
-fn window(size: usize) -> u32 {
-    let mut window = 10;
-    while window < 24 && (1 << window) - 16 < size {
-        window += 1;
-    }
-    window
 }

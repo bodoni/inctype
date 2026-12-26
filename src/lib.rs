@@ -57,13 +57,14 @@ pub mod template;
 
 mod builder;
 mod closure;
+mod compression;
 mod glyphs;
 
 pub use bytewise::{Error, Result, tape, value, walue};
 
 pub use applier::{apply, extend, select};
 pub use definition::Definition;
-pub use encoder::{Encoding, encode};
+pub use encoder::{Encoding, compress, encode};
 pub use set::Record as Set;
 pub use subsetter::{count, subset};
 pub use template::Record as Template;

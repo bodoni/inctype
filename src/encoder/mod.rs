@@ -12,6 +12,7 @@ mod state;
 use std::hash::Hash;
 
 use crate::definition::Definition;
+use crate::patch::GlyphKeyed;
 use crate::patch::map::entry;
 use crate::set;
 use crate::value::Write;
@@ -75,6 +76,19 @@ pub struct Options {
     ///
     /// TODO: Change the default once the marking is published and clients read such fonts.
     pub mark: bool,
+}
+
+/// Compress a glyph-keyed patch anew given a quality of compression from 0 to 11.
+///
+/// It is for the patches that [`encode`] is [told][glyph_keyed::Options::compress] to leave as
+/// they are, and the result is the patch that it gives with the same quality when compressing.
+pub fn compress(patch: &[u8], quality: u32) -> Result<Vec<u8>> {
+    use crate::tape::Read;
+
+    std::io::Cursor::new(patch)
+        .take::<GlyphKeyed>()?
+        .compress(quality)?
+        .to_bytes()
 }
 
 /// Encode a font.

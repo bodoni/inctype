@@ -4,6 +4,7 @@
 mod tests;
 
 use std::collections::{BTreeSet, HashMap};
+use std::hash::{Hash, Hasher};
 use std::io::Cursor;
 
 use opentype::Builder;
@@ -22,7 +23,7 @@ use crate::patch::{Format, GlyphKeyed, Map};
 use crate::value::Write;
 
 /// Options of the encoder that are specific to glyph-keyed patches.
-#[derive(Clone, Debug, Hash)]
+#[derive(Clone, Debug)]
 pub struct Options {
     /// The size in bytes starting from which glyphs needed only by two segments together get a
     /// patch of their own, which defaults to 1024; smaller ones go into the patch of one of the
@@ -32,6 +33,11 @@ pub struct Options {
     /// gets a segment of its own, which defaults to true. Otherwise, the glyphs that only such
     /// features need stay in the initial font.
     pub feature_segments: bool,
+    /// Whether the patches are compressed, which defaults to true. Otherwise, their data are
+    /// stored as they are, which takes most of the time of encoding away and leaves the patches
+    /// large, and [`compress`][crate::compress] is to make those that are asked for smaller
+    /// later on. A client reads either.
+    pub compress: bool,
 }
 
 // An encoding before the patch map is added to the font.
@@ -48,6 +54,39 @@ struct Partition<'l> {
     initial: BTreeSet<GlyphID>,
     segments: Vec<(&'l Definition, BTreeSet<GlyphID>)>,
     pairs: Vec<(usize, usize, BTreeSet<GlyphID>)>,
+}
+
+impl Default for Options {
+    #[inline]
+    fn default() -> Self {
+        Self {
+            pair_threshold: 1024,
+            feature_segments: true,
+            compress: true,
+        }
+    }
+}
+
+// The compression is left out, since the patches are what they are with and without it, and so
+// is the compatibility identifier, which is where the options go.
+impl Hash for Options {
+    fn hash<T: Hasher>(&self, state: &mut T) {
+        self.pair_threshold.hash(state);
+        self.feature_segments.hash(state);
+    }
+}
+
+impl Parts {
+    // Add the patch map to the font, placing it first so that it can be read before the rest.
+    pub fn assemble(mut self) -> Result<Encoding> {
+        self.font
+            .tables
+            .insert(0, (Tag(*b"IFT "), self.map.to_bytes()?));
+        Ok(Encoding {
+            font: builder::write(&self.font)?,
+            patches: self.patches,
+        })
+    }
 }
 
 // Encode a font as an initial font with the outlines of the base and a glyph-keyed patch for
@@ -99,6 +138,7 @@ pub(crate) fn prepare(font: &[u8], options: &super::Options, specific: &Options)
     let pairs = merge_pairs(&mut partition, &sources, specific.pair_threshold);
 
     // Create the patches and the entries, skipping the segments adding no glyphs.
+    let quality = specific.compress.then_some(options.quality);
     let mut patches = vec![];
     let mut entries = vec![];
     let mut indices = Vec::with_capacity(partition.segments.len());
@@ -108,7 +148,7 @@ pub(crate) fn prepare(font: &[u8], options: &super::Options, specific: &Options)
             continue;
         }
         let id = entry::ID::Integer(entries.len() as u32 + 1);
-        let patch = create_patch(&sources, glyph_ids, compatibility_id, options.quality)?;
+        let patch = create_patch(&sources, glyph_ids, compatibility_id, quality)?;
         patches.push((options.template.expand(&id), patch));
         indices.push(Some(entries.len()));
         entries.push(create_entry(segment)?);
@@ -128,7 +168,7 @@ pub(crate) fn prepare(font: &[u8], options: &super::Options, specific: &Options)
             }
         };
         let id = entry::ID::Integer(entries.len() as u32 + 1);
-        let patch = create_patch(&sources, glyph_ids, compatibility_id, options.quality)?;
+        let patch = create_patch(&sources, glyph_ids, compatibility_id, quality)?;
         patches.push((options.template.expand(&id), patch));
         entries.push(entry);
     }
@@ -148,29 +188,6 @@ pub(crate) fn prepare(font: &[u8], options: &super::Options, specific: &Options)
     Ok(Parts { font, map, patches })
 }
 
-impl Parts {
-    // Add the patch map to the font, placing it first so that it can be read before the rest.
-    pub fn assemble(mut self) -> Result<Encoding> {
-        self.font
-            .tables
-            .insert(0, (Tag(*b"IFT "), self.map.to_bytes()?));
-        Ok(Encoding {
-            font: builder::write(&self.font)?,
-            patches: self.patches,
-        })
-    }
-}
-
-impl Default for Options {
-    #[inline]
-    fn default() -> Self {
-        Self {
-            pair_threshold: 1024,
-            feature_segments: true,
-        }
-    }
-}
-
 fn create_conjunctive_entry(children: &[usize]) -> Result<entry::Record> {
     let mut entry = entry::Record::default();
     entry.flags.set_children();
@@ -188,7 +205,7 @@ fn create_patch(
     sources: &[(Tag, Vec<Vec<u8>>)],
     glyph_ids: BTreeSet<GlyphID>,
     compatibility_id: [u32; 4],
-    quality: u32,
+    quality: Option<u32>,
 ) -> Result<Vec<u8>> {
     let glyph_ids = glyph_ids.into_iter().map(u32::from).collect::<Vec<_>>();
     let mut data = Vec::with_capacity(glyph_ids.len() * sources.len());

@@ -86,6 +86,68 @@ fn apply_all() {
 }
 
 #[test]
+fn compress() {
+    for fixture in [
+        Fixture::CrimsonText,
+        Fixture::Gingham,
+        Fixture::HindMysuru,
+        Fixture::KalniaGlaze,
+        Fixture::SourceSerifPro,
+    ] {
+        let data = fixture.data();
+        let options = Options {
+            mode: Mode::GlyphKeyed(Default::default()),
+            ..segment(&data, 20)
+        };
+        let encoding = ok!(encode(&data, &options));
+        let options = Options {
+            mode: Mode::GlyphKeyed(glyph_keyed::Options {
+                compress: false,
+                ..Default::default()
+            }),
+            ..options
+        };
+        let other = ok!(encode(&data, &options));
+
+        // The font is the same, and so are the patches once compressed.
+        assert_eq!(other.font, encoding.font);
+        assert_eq!(other.patches.len(), encoding.patches.len());
+        let size = |patches: &[(String, Vec<u8>)]| -> usize {
+            patches.iter().map(|(_, patch)| patch.len()).sum()
+        };
+        assert!(size(&other.patches) > size(&encoding.patches));
+        for ((url, patch), (other_url, other_patch)) in encoding.patches.iter().zip(&other.patches)
+        {
+            assert_eq!(other_url, url);
+            assert_eq!(&ok!(inctype::compress(other_patch, options.quality)), patch);
+        }
+
+        // The client applies the patches as they are.
+        let font = ok!(FontRef::new(&other.font));
+        let mut statuses = HashMap::new();
+        let group = ok!(PatchGroup::select_next_patches(
+            font,
+            &statuses,
+            &OtherDefinition::all(),
+        ));
+        for (url, data) in other.patches.iter() {
+            statuses.insert(PatchUrl::new(url), UrlStatus::Pending(data.clone()));
+        }
+        let expanded = ok!(group.apply_next_patches(&mut statuses));
+        assert!(
+            statuses
+                .values()
+                .all(|status| *status == UrlStatus::Applied),
+        );
+        assert_eq!(Glyphs::read(&expanded), Glyphs::read(&data));
+        assert_eq!(
+            ok!(apply(&other.font, &other.patches)),
+            ok!(apply(&encoding.font, &encoding.patches)),
+        );
+    }
+}
+
+#[test]
 fn features() {
     let data = Fixture::Gingham.data();
     let options = Options {

@@ -5,11 +5,12 @@
 #[cfg(test)]
 mod tests;
 
-use std::io::{Cursor, Read, Write};
+use std::io::Cursor;
 
 use truetype::{Tag, u24};
 
 use crate::Result;
+use crate::compression::{compress, decompress, store};
 
 table! {
     @define
@@ -52,19 +53,22 @@ flags!(@write pub struct Flags(u8));
 
 const FORMAT: Tag = Tag(*b"ifgk");
 
+// The specification prescribes the plain format of compression without any dictionary, and the
+// window is kept within what that format allows.
+const WINDOW: u32 = 22;
+
 impl Table {
     /// Create an instance given a compatibility identifier, glyph patches, and a quality of
-    /// compression.
+    /// compression, if any.
     ///
     /// The quality ranges from 0, which is the fastest, to 11, which gives the smallest patches.
+    /// Without one, the data are stored as they are, which takes no time and is still a patch
+    /// that a client reads, and [`compress`][Self::compress] is to make it smaller later on.
     pub fn from_patches(
         compatibility_id: [u32; 4],
         patches: &Patches,
-        quality: u32,
+        quality: Option<u32>,
     ) -> Result<Self> {
-        if quality > 11 {
-            raise!("found an unsupported quality of compression ({quality})");
-        }
         // The identifiers are 24 bits wide only when they do not fit otherwise, and the largest
         // size of the decompressed data is the exact one. A patch without any glyphs is allowed,
         // since the specification does not forbid it.
@@ -74,40 +78,45 @@ impl Table {
             Ok(value) => value,
             _ => raise!("found too large a glyph-keyed patch"),
         };
-        // The specification prescribes the plain format without any dictionary, and the window
-        // is kept within what that format allows.
-        let mut stream = vec![];
-        {
-            let window = window(data.len());
-            let mut tape = brotli::CompressorWriter::new(&mut stream, 4096, quality, window);
-            tape.write_all(&data)?;
-        }
         Ok(Self {
             format: FORMAT,
             reserved: 0,
             flags: Flags(wide as u8),
             compatibility_id,
             max_uncompressed_size,
-            stream,
+            stream: match quality {
+                Some(quality) => compress(&data, &[], quality, WINDOW)?,
+                _ => store(&data),
+            },
+        })
+    }
+
+    /// Compress the glyph patches anew given a quality of compression.
+    ///
+    /// The quality ranges from 0, which is the fastest, to 11, which gives the smallest patches.
+    /// The result is what [`from_patches`][Self::from_patches] gives with the same quality.
+    pub fn compress(&self, quality: u32) -> Result<Self> {
+        Ok(Self {
+            stream: compress(&self.decompress()?, &[], quality, WINDOW)?,
+            ..self.clone()
         })
     }
 
     /// Decompress the glyph patches.
     pub fn patches(&self) -> Result<Patches> {
+        let data = self.decompress()?;
+        crate::walue::Read::read(&mut Cursor::new(data), self.flags.has_wide_glyph_ids())
+    }
+
+    fn decompress(&self) -> Result<Vec<u8>> {
         // The specification prescribes failing when the decompressed data are larger than
         // stated.
         //
         // TODO: The specification prescribes failing when anything follows the compressed data
         // for table-keyed patches but not for glyph-keyed ones, which looks like an omission.
         // Fail here as well if it is confirmed.
-        let mut data = vec![];
-        brotli::Decompressor::new(&*self.stream, 4096)
-            .take(self.max_uncompressed_size as u64 + 1)
-            .read_to_end(&mut data)?;
-        if data.len() as u64 > self.max_uncompressed_size as u64 {
-            raise!("found too large a glyph-keyed patch");
-        }
-        crate::walue::Read::read(&mut Cursor::new(data), self.flags.has_wide_glyph_ids())
+        let (data, _) = decompress(&self.stream, &[], self.max_uncompressed_size as usize)?;
+        Ok(data)
     }
 }
 
@@ -271,14 +280,4 @@ impl crate::value::Read for Flags {
     fn read<T: crate::tape::Read>(tape: &mut T) -> Result<Self> {
         Ok(Self(tape.take()?))
     }
-}
-
-// Return the logarithm of the size of the smallest window covering data of a given size, which
-// avoids allocating more memory than needed.
-fn window(size: usize) -> u32 {
-    let mut window = 10;
-    while window < 22 && (1 << window) - 16 < size {
-        window += 1;
-    }
-    window
 }
